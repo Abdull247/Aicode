@@ -7,6 +7,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxScope
@@ -155,6 +156,8 @@ private val INPUT_FIELD_VERTICAL_PADDING = 10.dp
 
 /** Floating box geometry: inner inset, button slots and outer margins. */
 private val INPUT_BAR_INSET = 6.dp
+/** Idle (keyboard hidden) gap between the bar and the screen edge with gesture navigation. */
+private val INPUT_BAR_IDLE_GAP = 4.dp
 private val INPUT_BAR_SLOT = 44.dp
 private val INPUT_BAR_TOGGLE_SLOT = 40.dp
 private val INPUT_BAR_MARGIN_COLLAPSED = 10.dp
@@ -428,8 +431,10 @@ internal fun ChatInputBar(
             }
             // 0 = keyboard closed, 1 = keyboard up; continuous so the bar never jumps.
             val keyboardLift = ((imeInset - navInset) / 48.dp).coerceIn(0f, 1f)
-            val idleDrop = if (navInset <= 32.dp) {
-                (navInset + INPUT_BAR_INSET - 3.dp).coerceAtLeast(0.dp)
+            // tappableElement is non-zero only with 3-button navigation: keep the bar above the buttons there.
+            val threeButtonNav = WindowInsets.tappableElement.getBottom(inputDensity) > 0
+            val idleDrop = if (!threeButtonNav) {
+                (navInset + INPUT_BAR_INSET - INPUT_BAR_IDLE_GAP).coerceAtLeast(0.dp)
             } else 4.dp
             val bottomGap = imeInset + INPUT_BAR_INSET - idleDrop * (1f - keyboardLift)
 

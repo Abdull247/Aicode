@@ -1375,7 +1375,7 @@ fun AIChatPanel(
     val density = LocalDensity.current
     val topReserveDp = with(density) {
         WindowInsets.statusBars.getTop(density).toDp()
-    } + CHAT_HEADER_HEIGHT_DP.dp + (if (isRemote && connectionState != null) CHAT_HEADER_CONNECTION_ROW_DP.dp else 0.dp)
+    } + CHAT_HEADER_HEIGHT_DP.dp + 12.dp + (if (isRemote && connectionState != null) CHAT_HEADER_CONNECTION_ROW_DP.dp else 0.dp)
 
     CompositionLocalProvider(
         LocalMarkdownImageTransformer provides markdownImageTransformer,

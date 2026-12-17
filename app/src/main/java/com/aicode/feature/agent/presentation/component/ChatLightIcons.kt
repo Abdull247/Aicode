@@ -21,10 +21,10 @@ private fun light(name: String, block: PathBuilder.() -> Unit): ImageVector =
         )
     }.build()
 
+/** Two lines: long on top, short below. */
 internal val LightMenu = light("LightMenu") {
-    moveTo(4f, 7f); lineTo(20f, 7f)
-    moveTo(4f, 12f); lineTo(20f, 12f)
-    moveTo(4f, 17f); lineTo(20f, 17f)
+    moveTo(4f, 8.5f); lineTo(20f, 8.5f)
+    moveTo(4f, 15.5f); lineTo(14f, 15.5f)
 }
 
 internal val LightCompose = light("LightCompose") {
@@ -38,13 +38,14 @@ internal val LightCompose = light("LightCompose") {
     lineTo(12f, 15f); lineTo(8f, 16f); lineTo(9f, 12f); close()
 }
 
+/** Vertical three dots. */
 internal val LightMore: ImageVector =
     ImageVector.Builder("LightMore", 24.dp, 24.dp, 24f, 24f).apply {
-        listOf(5.5f, 12f, 18.5f).forEach { x ->
+        listOf(6f, 12f, 18f).forEach { y ->
             path(fill = SolidColor(Color.Black)) {
-                moveTo(x - 1.4f, 12f)
-                arcTo(1.4f, 1.4f, 0f, true, true, x + 1.4f, 12f)
-                arcTo(1.4f, 1.4f, 0f, true, true, x - 1.4f, 12f)
+                moveTo(10.4f, y)
+                arcTo(1.6f, 1.6f, 0f, true, true, 13.6f, y)
+                arcTo(1.6f, 1.6f, 0f, true, true, 10.4f, y)
                 close()
             }
         }

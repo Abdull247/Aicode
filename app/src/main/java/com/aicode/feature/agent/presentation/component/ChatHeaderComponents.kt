@@ -59,12 +59,10 @@ import compose.icons.feathericons.Menu
 import compose.icons.feathericons.Plus
 
 /** Header content height excluding the status bar: one title line, one model line, 48dp icons. */
-internal const val CHAT_HEADER_HEIGHT_DP = 68
+internal const val CHAT_HEADER_HEIGHT_DP = 56
 
 internal val CHAT_TOP_BAR_DARK = Color(0xFF0B0B0B)
 internal val CHAT_PAGE_DARK = Color(0xFF151515)
-private val CHAT_CIRCLE_DARK = Color(0xFF2A2A2A)
-private val CHAT_TOP_CURVE = 24.dp
 
 @Composable
 internal fun isChatDark(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -80,14 +78,16 @@ internal const val CHAT_HEADER_CONNECTION_ROW_DP = 28
 internal const val CHAT_TODO_BAR_RESERVE_DP = 48
 
 /**
- * Floating top bar over the chat list. It does not consume layout height:
- * the caller overlays it with Box.align(TopCenter) and the message list only
- * reserves first-screen space via contentPadding.
+ * Floating top bar over the chat list: no bar chrome, just icons on the page
+ * colour with a soft fade underneath so messages dissolve beneath it. It does not
+ * consume layout height: the caller overlays it with Box.align(TopCenter) and the
+ * message list reserves first-screen space via contentPadding.
  *
  * Height is fixed at [CHAT_HEADER_HEIGHT_DP] (plus [CHAT_HEADER_CONNECTION_ROW_DP]
- * in remote mode) so it does not jump while messages stream. Status-bar inset
- * is handled by statusBarsPadding.
+ * in remote mode). Status-bar inset is handled by statusBarsPadding.
  */
+private val CHAT_HEADER_FADE = 28.dp
+
 @Composable
 internal fun ChatHeader(
     sessionTitle: String,
@@ -111,33 +111,27 @@ internal fun ChatHeader(
     glassContentColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified
 ) {
     val titleColor = MaterialTheme.colorScheme.onBackground
-    val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
     val headerHeight = (CHAT_HEADER_HEIGHT_DP + if (connectionState != null) CHAT_HEADER_CONNECTION_ROW_DP else 0).dp
-    val barColor = if (isChatDark()) CHAT_TOP_BAR_DARK else chatChromeColor()
-    val circleColor = if (isChatDark()) CHAT_CIRCLE_DARK else MaterialTheme.colorScheme.surfaceVariant
-    val edgeColor = if (isChatDark()) Color(0xFF313131) else MaterialTheme.colorScheme.outlineVariant
+    val pageColor = chatPageColor()
 
     val headerContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(CHAT_HEADER_HEIGHT_DP.dp)
-                    .padding(bottom = 8.dp),
+                    .height(CHAT_HEADER_HEIGHT_DP.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Hide the hamburger on large screens: the sidebar is already visible.
                 if (showMenuButton) {
-                    Spacer(Modifier.width(Spacing.md))
-                    Box(modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_SIDEBAR)) {
-                        HeaderButton(
-                            icon = LightMenu,
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_SIDEBAR)
+                    ) {
+                        Icon(
+                            LightMenu,
                             contentDescription = stringResource(R.string.chat_open_sidebar),
-                            shape = CircleShape,
-                            width = 36.dp,
-                            color = circleColor,
-                            tint = titleColor,
-                            onClick = onOpenDrawer
+                            tint = titleColor
                         )
                     }
                 }
@@ -148,28 +142,24 @@ internal fun ChatHeader(
                     color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = Spacing.md)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = if (showMenuButton) Spacing.sm else Spacing.lg, end = Spacing.sm)
                 )
-                HeaderButton(
-                    icon = LightCompose,
-                    contentDescription = stringResource(R.string.chat_new_session),
-                    shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp),
-                    width = 42.dp,
-                    color = circleColor,
-                    tint = titleColor,
-                    onClick = onNewChat
-                )
-                Spacer(Modifier.width(2.dp))
-                HeaderButton(
-                    icon = LightMore,
-                    contentDescription = stringResource(R.string.chat_open_tools),
-                    shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp),
-                    width = 42.dp,
-                    color = circleColor,
-                    tint = if (toolsActive) MaterialTheme.colorScheme.primary else titleColor,
-                    onClick = onOpenTools
-                )
-                Spacer(Modifier.width(Spacing.md))
+                IconButton(onClick = onNewChat) {
+                    Icon(
+                        LightCompose,
+                        contentDescription = stringResource(R.string.chat_new_session),
+                        tint = titleColor
+                    )
+                }
+                IconButton(onClick = onOpenTools) {
+                    Icon(
+                        LightMore,
+                        contentDescription = stringResource(R.string.chat_open_tools),
+                        tint = if (toolsActive) MaterialTheme.colorScheme.primary else titleColor
+                    )
+                }
             }
             // Remote mode only: connection status + token stats.
             if (connectionState != null) {
@@ -195,69 +185,24 @@ internal fun ChatHeader(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(barColor)
+                .background(pageColor)
                 .statusBarsPadding()
                 .height(headerHeight),
             content = headerContent
         )
-        ChatTopCurve(barColor, edgeColor)
-    }
-}
-
-/** Compact filled header button. */
-@Composable
-private fun HeaderButton(
-    icon: ImageVector,
-    contentDescription: String,
-    shape: androidx.compose.ui.graphics.Shape,
-    width: Dp,
-    color: Color,
-    tint: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(width = width, height = 36.dp)
-            .clip(shape)
-            .background(color)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(20.dp),
-            tint = tint
+        // Soft fade: messages scrolling up dissolve under the header.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(CHAT_HEADER_FADE)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to pageColor,
+                        0.4f to pageColor.copy(alpha = 0.8f),
+                        1f to pageColor.copy(alpha = 0f)
+                    )
+                )
         )
-    }
-}
-
-/** Rounded, bordered top edge of the chat area; the middle stays clear so messages scroll under it. */
-@Composable
-private fun ChatTopCurve(barColor: Color, edgeColor: Color) {
-    Canvas(modifier = Modifier.fillMaxWidth().height(CHAT_TOP_CURVE)) {
-        val r = size.height
-        val w = size.width
-        val line = 1.dp.toPx()
-        val h = line / 2f
-        val corners = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(r, 0f)
-            arcTo(Rect(0f, 0f, 2 * r, 2 * r), 270f, -90f, false)
-            close()
-            moveTo(w, 0f)
-            lineTo(w - r, 0f)
-            arcTo(Rect(w - 2 * r, 0f, w, 2 * r), 270f, 90f, false)
-            close()
-        }
-        drawPath(corners, barColor)
-        val edge = Path().apply {
-            moveTo(h, r)
-            arcTo(Rect(h, h, 2 * r - h, 2 * r - h), 180f, 90f, false)
-            lineTo(w - r, h)
-            arcTo(Rect(w - 2 * r + h, h, w - h, 2 * r - h), 270f, 90f, false)
-        }
-        drawPath(edge, edgeColor, style = Stroke(width = line))
     }
 }
 
