@@ -169,12 +169,43 @@ jobs:
             fi
           done
 
-      - name: Upload APK artifact
+      # GitHub always wraps an uploaded artifact in its own zip, so:
+      #   artifact 1 = APK only      -> download = X.zip -> .apk
+      #   artifact 2 = bundle .zip   -> download = X.zip -> bundle.zip -> .apk  (zip.zip)
+      # Both use compression-level 0 so the (already compressed) APK is stored, not re-deflated.
+      - name: Verify APK & build bundle zip
+        run: |
+          set -e
+          cd dist
+          sha7="${GITHUB_SHA::7}"
+          apk="aicode-universal-beta-${sha7}.apk"
+          bundle="aicode-universal-beta-${sha7}-bundle.zip"
+          python3 -c "import zipfile,sys; assert zipfile.ZipFile(sys.argv[1]).testzip() is None" "$apk"
+          sha256sum "$apk" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          zip -X -n .apk "$bundle" "$apk" SHA256SUMS.txt
+          if [ -f "aicode-universal-beta-${sha7}-mapping.txt" ]; then
+            zip -X "$bundle" "aicode-universal-beta-${sha7}-mapping.txt"
+          fi
+          python3 -c "import zipfile,sys; assert zipfile.ZipFile(sys.argv[1]).testzip() is None" "$bundle"
+          rm -rf /tmp/bundle-check && mkdir -p /tmp/bundle-check
+          unzip -q "$bundle" -d /tmp/bundle-check
+          cmp "$apk" "/tmp/bundle-check/$apk"
+          (cd /tmp/bundle-check && sha256sum -c SHA256SUMS.txt)
+          ls -lh
+
+      - name: Upload artifact 1/2 - APK
         uses: actions/upload-artifact@v4
         with:
           name: aicode-beta-${{ github.sha }}
-          # Artifacts are retained for 90 days by default; no explicit setting needed.
-          path: |
-            dist/aicode-universal-beta-*.apk
-            dist/aicode-universal-beta-*-mapping.txt
+          path: dist/aicode-universal-beta-*.apk
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload artifact 2/2 - bundle zip (contains the APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: aicode-beta-bundle-${{ github.sha }}
+          path: dist/aicode-universal-beta-*-bundle.zip
+          compression-level: 0
           if-no-files-found: error

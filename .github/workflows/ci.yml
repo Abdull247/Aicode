@@ -100,12 +100,44 @@ jobs:
       - name: Build universal debug (smoke)
         run: ./gradlew :app:assembleUniversalDebug --stacktrace
 
-      # Upload the APK to Actions Artifacts for on-device install and debugging.
-      - name: Upload universal debug APK
+      # GitHub wraps artifacts in its own zip, so upload two:
+      #   artifact 1 = APK only      -> download = X.zip -> .apk
+      #   artifact 2 = bundle .zip   -> download = X.zip -> bundle.zip -> .apk  (zip.zip)
+      # compression-level 0 stores the already-compressed APK instead of re-deflating it.
+      - name: Verify APK & build bundle zip
+        run: |
+          set -e
+          mkdir -p dist
+          sha7="${GITHUB_SHA::7}"
+          apk="aicode-universal-debug-${sha7}.apk"
+          bundle="aicode-universal-debug-${sha7}-bundle.zip"
+          cp app/build/outputs/apk/universal/debug/app-universal-debug.apk "dist/$apk"
+          cd dist
+          python3 -c "import zipfile,sys; assert zipfile.ZipFile(sys.argv[1]).testzip() is None" "$apk"
+          sha256sum "$apk" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          zip -X -n .apk "$bundle" "$apk" SHA256SUMS.txt
+          python3 -c "import zipfile,sys; assert zipfile.ZipFile(sys.argv[1]).testzip() is None" "$bundle"
+          rm -rf /tmp/bundle-check && mkdir -p /tmp/bundle-check
+          unzip -q "$bundle" -d /tmp/bundle-check
+          cmp "$apk" "/tmp/bundle-check/$apk"
+          (cd /tmp/bundle-check && sha256sum -c SHA256SUMS.txt)
+          ls -lh
+
+      - name: Upload artifact 1/2 - universal debug APK
         uses: actions/upload-artifact@v4
         with:
           name: aicode-universal-debug-${{ github.sha }}
-          path: app/build/outputs/apk/universal/debug/app-universal-debug.apk
+          path: dist/aicode-universal-debug-*.apk
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload artifact 2/2 - bundle zip (contains the APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: aicode-universal-debug-bundle-${{ github.sha }}
+          path: dist/aicode-universal-debug-*-bundle.zip
+          compression-level: 0
           if-no-files-found: error
 
       # Unit tests (Kotlin tests under app/src/test).
