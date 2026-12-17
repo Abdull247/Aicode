@@ -1,5 +1,15 @@
 package com.aicode.feature.agent.presentation.component
 
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -228,32 +238,40 @@ fun ChatDrawerContent(
         }
     }
 
-    val imeInset = rememberImeBottomInset()
+    val edgeColor = MaterialTheme.colorScheme.outlineVariant
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(settingsPageBackground())
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
-            )
+            .drawWithContent {
+                drawContent()
+                val s = 1.dp.toPx()
+                val r = 28.dp.toPx()
+                val x = size.width - s / 2
+                val edge = Path().apply {
+                    moveTo(x - r, s / 2)
+                    quadraticBezierTo(x, s / 2, x, r)
+                    lineTo(x, size.height - r)
+                    quadraticBezierTo(x, size.height - s / 2, x - r, size.height - s / 2)
+                }
+                drawPath(edge, edgeColor, style = Stroke(s))
+            }
             .windowInsetsPadding(
                 WindowInsets.systemBars.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom
                 )
             )
-            .padding(horizontal = Spacing.lg)
-            .padding(bottom = imeInset + Spacing.xl),
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         // 顶部 Tab 切换
         Text(
-            text = "AiCode Pro",
+            text = "AiCode",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = Spacing.sm, top = Spacing.md, bottom = Spacing.md)
+            modifier = Modifier.padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md)
         )
         Column {
             DrawerRow(FeatherIcons.Archive, stringResource(R.string.projects_title), onOpenProjects)
@@ -359,7 +377,7 @@ fun ChatDrawerContent(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             RoundButton(
@@ -1018,12 +1036,12 @@ private fun DrawerRow(icon: ImageVector, label: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.mdLarge))
             .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.sm, vertical = Spacing.md),
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.width(Spacing.xl))
-        Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp), color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -1052,12 +1070,12 @@ private fun ProjectHeader(
     hasRunningSessions: () -> Boolean,
     onSelect: (String) -> Unit
 ) {
-    var open by remember { mutableStateOf(false) }
+    val menu = remember { MutableTransitionState(false) }
     var pending by remember { mutableStateOf<String?>(null) }
     val below = with(LocalDensity.current) { 44.dp.roundToPx() }
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = Spacing.sm),
+        modifier = Modifier.fillMaxWidth().padding(start = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -1069,7 +1087,7 @@ private fun ProjectHeader(
             modifier = Modifier.weight(1f)
         )
         Box {
-            IconButton(onClick = { onOpen(); open = true }) {
+            IconButton(onClick = { onOpen(); menu.targetState = true }) {
                 Icon(
                     FeatherIcons.Folder,
                     stringResource(R.string.projects_title),
@@ -1077,62 +1095,74 @@ private fun ProjectHeader(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (open) {
+            if (menu.currentState || menu.targetState) {
                 Popup(
                     alignment = Alignment.TopEnd,
                     offset = IntOffset(0, below),
-                    onDismissRequest = { open = false },
+                    onDismissRequest = { menu.targetState = false },
                     properties = PopupProperties(focusable = true)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp, MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        shadowElevation = 8.dp,
-                        modifier = Modifier.width(240.dp)
+                    val corner = TransformOrigin(1f, 0f)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visibleState = menu,
+                        enter = fadeIn(tween(150)) +
+                            scaleIn(tween(220, easing = FastOutSlowInEasing), 0.7f, corner),
+                        exit = fadeOut(tween(120)) + scaleOut(tween(120), 0.85f, corner)
                     ) {
-                        Column(
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.outlineVariant
+                            ),
                             modifier = Modifier
-                                .heightIn(max = 320.dp)
-                                .verticalScroll(rememberScrollState())
-                                .padding(Spacing.sm)
+                                .widthIn(min = 168.dp, max = 264.dp)
+                                .width(IntrinsicSize.Max)
                         ) {
-                            workspaces.forEach { ws ->
-                                val selected = ws.name == currentName
-                                val tint = when {
-                                    !ws.available -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                    selected -> MaterialTheme.semanticColors.info
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(Radius.xxl))
-                                        .background(
-                                            if (selected) MaterialTheme.semanticColors.info.copy(alpha = 0.12f)
-                                            else Color.Transparent
-                                        )
-                                        .clickable(enabled = ws.available) {
-                                            open = false
-                                            if (!selected) {
-                                                if (hasRunningSessions()) pending = ws.name else onSelect(ws.name)
+                            Column(
+                                modifier = Modifier
+                                    .heightIn(max = 320.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(6.dp)
+                            ) {
+                                workspaces.forEach { ws ->
+                                    val selected = ws.name == currentName
+                                    val tint = when {
+                                        !ws.available -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        selected -> MaterialTheme.semanticColors.info
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(Radius.xxl))
+                                            .background(
+                                                if (selected) MaterialTheme.semanticColors.info.copy(alpha = 0.12f)
+                                                else Color.Transparent
+                                            )
+                                            .clickable(enabled = ws.available) {
+                                                menu.targetState = false
+                                                if (!selected) {
+                                                    if (hasRunningSessions()) pending = ws.name else onSelect(ws.name)
+                                                }
                                             }
+                                            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(FeatherIcons.Folder, null, Modifier.size(20.dp), tint)
+                                        Spacer(Modifier.width(Spacing.md))
+                                        Text(
+                                            ws.name,
+                                            color = tint,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(Spacing.xl))
+                                        Box(Modifier.size(18.dp)) {
+                                            if (selected) Icon(FeatherIcons.Check, null, Modifier.size(18.dp), tint)
                                         }
-                                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(FeatherIcons.Folder, null, Modifier.size(20.dp), tint)
-                                    Spacer(Modifier.width(Spacing.md))
-                                    Text(
-                                        ws.name,
-                                        color = tint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (selected) Icon(FeatherIcons.Check, null, Modifier.size(18.dp), tint)
+                                    }
                                 }
                             }
                         }

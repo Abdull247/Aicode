@@ -1085,6 +1085,7 @@ fun AppNavigation(
                     drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
                     drawerContainerColor = settingsPageBackground(),
                     drawerTonalElevation = 0.dp,
+                    windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                     modifier = Modifier.width(drawerWidth())
                 ) {
                     drawerBody()

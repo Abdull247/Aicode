@@ -1,5 +1,10 @@
 package com.aicode.feature.agent.presentation.component
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.sp
+import com.aicode.core.theme.Radius
+import compose.icons.feathericons.Check
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -59,13 +64,17 @@ fun ChatSessionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (pinned) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .clip(RoundedCornerShape(Radius.lg))
+            .background(
+                if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                else Color.Transparent
+            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = Spacing.lg, vertical = 9.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selectionMode) {
@@ -106,13 +115,16 @@ fun ChatSessionRow(
         }
         Text(
             text = SessionUseCase.displayTitle(session.title),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         trailing?.invoke()
+        if (selected) {
+            Spacer(Modifier.width(Spacing.sm))
+            Icon(FeatherIcons.Check, null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
