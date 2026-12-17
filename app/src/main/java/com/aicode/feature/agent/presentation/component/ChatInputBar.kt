@@ -302,8 +302,11 @@ internal fun ChatInputBar(
                         )
                     )
             )
+            // 内容层必须贴底对齐：外层 Box 高度由 110dp 渐变蒙版撑开（即使输入框收起时也如此），
+            // 不贴底的话输入框会被顶在蒙版顶部，底部固定留下约 48dp 空白，调 bottomGap 也不会生效。
             Column(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = contentAlpha }
             ) {
