@@ -41,6 +41,7 @@ jobs:
           # versionCode comes from gitCommitCount() in build.gradle.kts, which reads
           # `git rev-list --count HEAD` at configuration time; a shallow clone (default depth=1) returns 1, so full history is required.
           fetch-depth: 0
+          filter: blob:none
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -123,7 +124,7 @@ jobs:
       # Single-flavor smoke: build only the universal debug variant (per CLAUDE.md, the default verification after code changes);
       # skip the other two flavors to save two-thirds of the Kotlin compilation.
       - name: Build universal debug (smoke)
-        run: ./gradlew :app:assembleUniversalDebug --stacktrace
+        run: ./gradlew :app:assembleUniversalDebug --build-cache --parallel --stacktrace
 
       # GitHub wraps artifacts in its own zip, so upload two:
       #   artifact 1 = APK only      -> download = X.zip -> .apk
@@ -169,4 +170,4 @@ jobs:
       # Run only the universal debug variant: unit tests are flavor-independent (flavors only affect abiFilters/assets),
       # running all 6 flavor variants would just recompile the same code for no extra coverage.
       - name: Run unit tests
-        run: ./gradlew :app:testUniversalDebugUnitTest
+        run: ./gradlew :app:testUniversalDebugUnitTest --build-cache --parallel
