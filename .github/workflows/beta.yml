@@ -194,12 +194,10 @@ jobs:
             fi
           done
 
-      # GitHub always wraps an uploaded artifact in its own zip, so:
-      #   artifact 1 = APK only      -> download = X.zip -> .apk
-      #   artifact 2 = bundle .zip   -> download = X.zip -> bundle.zip -> .apk  (zip.zip)
-      # Do not set compression-level 0: GitHub then stores the entry uncompressed with a data
-      # descriptor (CRC/size 0 in the local header), which MT Manager cannot read (bad CRC).
-      # Normal deflate entries open correctly in MT Manager and other zip readers.
+      # GitHub's artifact zip uses a data descriptor (bit 3) for every entry, which MT Manager /
+      # Java ZipInputStream misread ("invalid code lengths set" / "invalid stored block lengths").
+      # Upload each file unzipped with upload-artifact@v7 (archive: false) so the downloaded file
+      # is the raw APK / bundle zip. Single-file uploads only.
       - name: Verify APK & build bundle zip
         run: |
           set -e
@@ -221,16 +219,16 @@ jobs:
           (cd /tmp/bundle-check && sha256sum -c SHA256SUMS.txt)
           ls -lh
 
-      - name: Upload artifact 1/2 - APK
-        uses: actions/upload-artifact@v4
+      - name: Upload artifact 1/2 - APK (unzipped)
+        uses: actions/upload-artifact@v7
         with:
-          name: aicode-beta-${{ github.sha }}
           path: dist/aicode-universal-beta-*.apk
+          archive: false
           if-no-files-found: error
 
-      - name: Upload artifact 2/2 - bundle zip (contains the APK)
-        uses: actions/upload-artifact@v4
+      - name: Upload artifact 2/2 - bundle zip (unzipped)
+        uses: actions/upload-artifact@v7
         with:
-          name: aicode-beta-bundle-${{ github.sha }}
           path: dist/aicode-universal-beta-*-bundle.zip
+          archive: false
           if-no-files-found: error
