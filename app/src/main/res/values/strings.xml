@@ -2052,4 +2052,6 @@
     <string name="theme_preset_charcoal">Charcoal</string>
     <string name="drawer_connectors">Connectors</string>
     <string name="drawer_editor">Editor</string>
+    <string name="common_coming_soon">Coming soon</string>
+    <string name="chat_files_shortcut">Files</string>
 </resources>

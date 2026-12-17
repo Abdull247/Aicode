@@ -1,5 +1,7 @@
 package com.aicode.feature.agent.presentation.component
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.togetherWith
 import android.content.ClipData
 import android.net.Uri
 import android.widget.Toast
@@ -132,6 +134,7 @@ private const val CALIBRATE_TAIL_MS = 1_200L
 
 /** 滚动到底部按钮直径（dp）。 */
 private const val SCROLL_TO_BOTTOM_BTN_SIZE = 34
+private const val FAST_SCROLL_LINGER_MS = 1800L
 
 /** 连续新消息的入场错开间隔（ms）与总上限：一次插入很多卡片时不能让最后一张等好几秒。 */
 private const val MESSAGE_ENTRY_STAGGER_MS = 90L
@@ -1823,23 +1826,28 @@ fun AIChatPanel(
             val permissionOffsetPx = with(LocalDensity.current) {
                 if (pendingPermission != null) permissionPanelHeightPx + Spacing.xs.toPx() else 0f
             }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = isFarFromBottom,
+            // 快速滚动按钮常驻：空闲时显示文件图标；用户滚动（且离底较远）时平滑切换为「回底」箭头，
+            // 停止滚动后保留片刻再变回文件图标。
+            var fastScrollLingering by remember { mutableStateOf(false) }
+            LaunchedEffect(listState.isScrollInProgress) {
+                if (listState.isScrollInProgress) {
+                    fastScrollLingering = true
+                } else if (fastScrollLingering) {
+                    delay(FAST_SCROLL_LINGER_MS)
+                    fastScrollLingering = false
+                }
+            }
+            ScrollToBottomButton(
+                showScrollIcon = fastScrollLingering && isFarFromBottom,
+                onScrollClick = {
+                    followBottom = true
+                    scope.launch { snapToBottom() }
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Spacing.lg)
                     .padding(bottom = with(LocalDensity.current) { (floatingLayerHeightPx + permissionOffsetPx + FLOATING_LAYER_GAP_DP.toPx()).toDp() })
-                    .graphicsLayer { alpha = if (listState.isScrollInProgress) 0.4f else 1f },
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut()
-            ) {
-                ScrollToBottomButton(
-                    onClick = {
-                        followBottom = true
-                        scope.launch { snapToBottom() }
-                    }
-                )
-            }
+            )
 
             targetRewindMessageId?.let { targetId ->
                 val targetMsg = messages.find { it.id == targetId }
@@ -1998,12 +2006,14 @@ private class MessageEntryScheduler {
     }
 }
 
-/** 滚动到底部按钮：圆形，悬浮在输入框右上角，不在底部时显示。 */
+/** 快速滚动按钮：默认文件图标（点击提示敬请期待），滚动时切换为回底箭头。 */
 @Composable
 private fun ScrollToBottomButton(
-    onClick: () -> Unit,
+    showScrollIcon: Boolean,
+    onScrollClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
@@ -2011,15 +2021,37 @@ private fun ScrollToBottomButton(
         shadowElevation = 6.dp,
         modifier = modifier
             .size(SCROLL_TO_BOTTOM_BTN_SIZE.dp)
-            .clickable(onClick = onClick)
+            .clickable {
+                if (showScrollIcon) onScrollClick()
+                else Toast.makeText(context, R.string.common_coming_soon, Toast.LENGTH_SHORT).show()
+            }
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = FeatherIcons.ArrowDown,
-                contentDescription = stringResource(R.string.common_scroll_to_bottom),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
+            androidx.compose.animation.AnimatedContent(
+                targetState = showScrollIcon,
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.5f)) togetherWith
+                        (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.5f))
+                },
+                label = "fast-scroll-icon"
+            ) { arrow ->
+                if (arrow) {
+                    Icon(
+                        imageVector = FeatherIcons.ArrowDown,
+                        contentDescription = stringResource(R.string.common_scroll_to_bottom),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_fast_scroll_file),
+                        contentDescription = stringResource(R.string.chat_files_shortcut),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }
