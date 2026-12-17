@@ -429,7 +429,7 @@ internal fun ChatInputBar(
             // 0 = keyboard closed, 1 = keyboard up; continuous so the bar never jumps.
             val keyboardLift = ((imeInset - navInset) / 48.dp).coerceIn(0f, 1f)
             val idleDrop = if (navInset <= 32.dp) {
-                (navInset + INPUT_BAR_INSET - 8.dp).coerceAtLeast(0.dp)
+                (navInset + INPUT_BAR_INSET - 3.dp).coerceAtLeast(0.dp)
             } else 4.dp
             val bottomGap = imeInset + INPUT_BAR_INSET - idleDrop * (1f - keyboardLift)
 

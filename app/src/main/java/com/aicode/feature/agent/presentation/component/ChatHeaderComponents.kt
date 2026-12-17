@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.luminance
 import compose.icons.feathericons.Edit
 import compose.icons.feathericons.MoreVertical
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,7 +59,7 @@ import compose.icons.feathericons.Menu
 import compose.icons.feathericons.Plus
 
 /** Header content height excluding the status bar: one title line, one model line, 48dp icons. */
-internal const val CHAT_HEADER_HEIGHT_DP = 60
+internal const val CHAT_HEADER_HEIGHT_DP = 68
 
 internal val CHAT_TOP_BAR_DARK = Color(0xFF0B0B0B)
 internal val CHAT_PAGE_DARK = Color(0xFF151515)
@@ -121,24 +122,23 @@ internal fun ChatHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(CHAT_HEADER_HEIGHT_DP.dp),
+                    .height(CHAT_HEADER_HEIGHT_DP.dp)
+                    .padding(bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Hide the hamburger on large screens: the sidebar is already visible.
                 if (showMenuButton) {
                     Spacer(Modifier.width(Spacing.md))
-                    IconButton(
-                        onClick = onOpenDrawer,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(circleColor, CircleShape)
-                            .onboardingTarget(OnboardingStep.OPEN_SIDEBAR)
-                    ) {
-                        Icon(
-                            FeatherIcons.Menu,
+                    Box(modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_SIDEBAR)) {
+                        HeaderButton(
+                            icon = LightMenu,
                             contentDescription = stringResource(R.string.chat_open_sidebar),
+                            shape = CircleShape,
+                            width = 36.dp,
+                            color = circleColor,
                             tint = titleColor,
-                            modifier = Modifier.size(22.dp))
+                            onClick = onOpenDrawer
+                        )
                     }
                 }
                 Text(
@@ -150,31 +150,25 @@ internal fun ChatHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = Spacing.md)
                 )
-                IconButton(
-                    onClick = onNewChat,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(circleColor, RoundedCornerShape(22.dp, 8.dp, 8.dp, 22.dp))
-                ) {
-                    Icon(
-                        FeatherIcons.Edit,
-                        contentDescription = stringResource(R.string.chat_new_session),
-                        tint = titleColor,
-                        modifier = Modifier.size(20.dp))
-                }
+                HeaderButton(
+                    icon = LightCompose,
+                    contentDescription = stringResource(R.string.chat_new_session),
+                    shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+                    width = 42.dp,
+                    color = circleColor,
+                    tint = titleColor,
+                    onClick = onNewChat
+                )
                 Spacer(Modifier.width(2.dp))
-                IconButton(
-                    onClick = onOpenTools,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(circleColor, RoundedCornerShape(8.dp, 22.dp, 22.dp, 8.dp))
-                ) {
-                    Icon(
-                        FeatherIcons.MoreVertical,
-                        contentDescription = stringResource(R.string.chat_open_tools),
-                        tint = if (toolsActive) MaterialTheme.colorScheme.primary else titleColor,
-                        modifier = Modifier.size(20.dp))
-                }
+                HeaderButton(
+                    icon = LightMore,
+                    contentDescription = stringResource(R.string.chat_open_tools),
+                    shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp),
+                    width = 42.dp,
+                    color = circleColor,
+                    tint = if (toolsActive) MaterialTheme.colorScheme.primary else titleColor,
+                    onClick = onOpenTools
+                )
                 Spacer(Modifier.width(Spacing.md))
             }
             // Remote mode only: connection status + token stats.
@@ -207,6 +201,34 @@ internal fun ChatHeader(
             content = headerContent
         )
         ChatTopCurve(barColor, edgeColor)
+    }
+}
+
+/** Compact filled header button. */
+@Composable
+private fun HeaderButton(
+    icon: ImageVector,
+    contentDescription: String,
+    shape: androidx.compose.ui.graphics.Shape,
+    width: Dp,
+    color: Color,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(width = width, height = 36.dp)
+            .clip(shape)
+            .background(color)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(20.dp),
+            tint = tint
+        )
     }
 }
 
