@@ -72,11 +72,36 @@ jobs:
           # download and extract it directly; it is byte-identical to the locally compilable form.
           # Fetch it via the GitHub API asset endpoint (Accept: application/octet-stream): the public
           # release CDN (github.com/<owner>/<repo>/releases/download/...) intermittently returns HTTP 504.
+          # Unauthenticated API calls are rate-limited (60/hour per IP) and error bodies were being
+          # saved as the zip, so retry across both URLs, send the workflow token, and validate the
+          # archive before extracting it.
           rm -rf "$SDK/platforms/android-37"
-          curl -sSL --retry 3 -H "Accept: application/octet-stream" -o /tmp/android-37.zip \
-            "https://api.github.com/repos/hwsyyds666/AiCode/releases/assets/616260776"
-          unzip -q -o /tmp/android-37.zip -d "$SDK/platforms/"
-          rm -f /tmp/android-37.zip
+          zipfile=/tmp/android-37.zip
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            for url in \
+              "https://api.github.com/repos/hwsyyds666/AiCode/releases/assets/616260776" \
+              "https://github.com/hwsyyds666/AiCode/releases/download/v1.0.1/android-platform-37.zip"; do
+              echo "Downloading platform 37 from $url (attempt $attempt)"
+              rm -f "$zipfile"
+              if [ "${url#https://api.github.com/}" != "$url" ]; then
+                curl -fSL --connect-timeout 20 --max-time 300 --retry 2 -H "Accept: application/octet-stream" -H "Authorization: Bearer ${{ github.token }}" -o "$zipfile" "$url"
+              else
+                curl -fSL --connect-timeout 20 --max-time 300 --retry 2 -o "$zipfile" "$url"
+              fi
+              if python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert any(n.startswith('android-37/') for n in z.namelist())" "$zipfile" 2>/dev/null; then
+                ok=1
+                break 2
+              fi
+              echo "::warning::Downloaded file is not the platform zip; first bytes:"
+              head -c 300 "$zipfile" 2>/dev/null || true
+              echo
+            done
+            sleep $((attempt * 5))
+          done
+          if [ "$ok" != 1 ]; then echo "::error::Failed to download platforms;android-37"; exit 1; fi
+          unzip -q -o "$zipfile" -d "$SDK/platforms/"
+          rm -f "$zipfile"
           echo "--- platforms ---"
           ls -1 "$SDK/platforms" | grep -E "android-3[5-9]" || true
           grep -E "^ro.build.version.sdk=" "$SDK/platforms/android-37/build.prop"
