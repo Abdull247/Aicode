@@ -129,7 +129,9 @@ jobs:
       # GitHub wraps artifacts in its own zip, so upload two:
       #   artifact 1 = APK only      -> download = X.zip -> .apk
       #   artifact 2 = bundle .zip   -> download = X.zip -> bundle.zip -> .apk  (zip.zip)
-      # compression-level 0 stores the already-compressed APK instead of re-deflating it.
+      # Do not set compression-level 0: GitHub then stores the entry uncompressed with a data
+      # descriptor (CRC/size 0 in the local header), which MT Manager cannot read (bad CRC).
+      # Normal deflate entries open correctly in MT Manager and other zip readers.
       - name: Verify APK & build bundle zip
         run: |
           set -e
@@ -155,7 +157,6 @@ jobs:
         with:
           name: aicode-universal-debug-${{ github.sha }}
           path: dist/aicode-universal-debug-*.apk
-          compression-level: 0
           if-no-files-found: error
 
       - name: Upload artifact 2/2 - bundle zip (contains the APK)
@@ -163,7 +164,6 @@ jobs:
         with:
           name: aicode-universal-debug-bundle-${{ github.sha }}
           path: dist/aicode-universal-debug-*-bundle.zip
-          compression-level: 0
           if-no-files-found: error
 
       # Unit tests (Kotlin tests under app/src/test).
