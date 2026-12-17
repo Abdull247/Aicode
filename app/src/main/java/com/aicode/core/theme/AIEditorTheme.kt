@@ -299,7 +299,7 @@ private val AppTypography = Typography().run {
 @Composable
 fun AIEditorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    preset: AppThemePreset = AppThemePreset.COFFEE,
+    preset: AppThemePreset = AppThemePreset.CHARCOAL,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {

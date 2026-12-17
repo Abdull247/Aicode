@@ -129,6 +129,20 @@ import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import com.aicode.feature.workspace.domain.model.Workspace
+import compose.icons.feathericons.Archive
+import compose.icons.feathericons.Check
+import compose.icons.feathericons.Code
+import compose.icons.feathericons.Edit
+import compose.icons.feathericons.GitBranch
+import compose.icons.feathericons.Grid
 
 /**
  * 侧边栏内容：顶部 Tab 切换「会话」/「文件」，底部「设置」入口卡片。
@@ -136,6 +150,15 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun ChatDrawerContent(
+    workspaces: List<Workspace>,
+    currentWorkspaceName: String?,
+    onSelectWorkspace: (String) -> Unit,
+    onProjectMenuOpened: () -> Unit,
+    hasRunningSessions: () -> Boolean,
+    onOpenProjects: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onOpenGit: () -> Unit,
+    onNewChat: () -> Unit,
     sessions: List<ChatSession>,
     currentSessionId: String?,
     agentStates: Map<String, AgentUIState>,
@@ -210,6 +233,11 @@ fun ChatDrawerContent(
         modifier = modifier
             .fillMaxSize()
             .background(settingsPageBackground())
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+            )
             .windowInsetsPadding(
                 WindowInsets.systemBars.only(
                     WindowInsetsSides.Horizontal + WindowInsetsSides.Top
@@ -220,17 +248,22 @@ fun ChatDrawerContent(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         // 顶部 Tab 切换
-        SegmentedTabs(
-            selected = selectedTab,
-            labels = listOf(
-                stringResource(R.string.subagent_tab_sessions),
-                stringResource(R.string.drawer_tab_files)
-            ),
-            onSelect = { selectedTab = it }
+        Text(
+            text = "AiCode Pro",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = Spacing.sm, top = Spacing.md, bottom = Spacing.md)
         )
+        Column {
+            DrawerRow(FeatherIcons.Archive, stringResource(R.string.projects_title), onOpenProjects)
+            DrawerRow(FeatherIcons.Grid, stringResource(R.string.drawer_connectors)) {}
+            DrawerRow(FeatherIcons.Code, stringResource(R.string.drawer_editor), onOpenEditor)
+            DrawerRow(FeatherIcons.GitBranch, stringResource(R.string.git_title), onOpenGit)
+        }
+        Spacer(Modifier.height(Spacing.sm))
 
-        // 聊天记录搜索框放在 Tab 栏正下方，仅「会话」Tab 可见。
-        if (selectedTab == 0 && isSelectionMode) {
+        if (isSelectionMode) {
             Surface(
                 color = MaterialTheme.semanticColors.cardSurface,
                 shape = RoundedCornerShape(Radius.mdLarge),
@@ -296,68 +329,53 @@ fun ChatDrawerContent(
                     }
                 }
             }
-        } else if (selectedTab == 0) {
-            ChatSearchField(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                onClear = onClearSearch
+        } else {
+            ProjectHeader(
+                workspaces = workspaces,
+                currentName = currentWorkspaceName,
+                onOpen = onProjectMenuOpened,
+                hasRunningSessions = hasRunningSessions,
+                onSelect = onSelectWorkspace
             )
         }
 
         Box(modifier = Modifier.weight(1f)) {
-            when (selectedTab) {
-                0 -> SessionListTab(
-                    sessions = sessions,
-                    currentSessionId = currentSessionId,
-                    agentStates = agentStates,
-                    awaitingPermissionSessionIds = awaitingPermissionSessionIds,
-                    subSessionsByParent = subSessionsByParent,
-                    listState = listState,
-                    searchQuery = searchQuery,
-                    searchState = searchState,
-                    selectionMode = isSelectionMode,
-                    selectedSessionIds = selectedSessionIds,
-                    onToggleSelectSession = { s ->
-                        if (s.id in selectedSessionIds) {
-                            selectedSessionIds.remove(s.id)
-                        } else {
-                            selectedSessionIds.add(s.id)
-                        }
-                    },
-                    onSelect = onSelect,
-                    onLongClick = { menuSession = it },
-                    onOpenSearchHit = onOpenSearchHit
-                )
-                1 -> FileBrowserTab(
-                    state = browseState,
-                    expandedPaths = expandedPaths,
-                    expandingPath = expandingPath,
-                    fileOpPaths = fileOpPaths,
-                    clipboard = clipboard,
-                    onToggleExpand = onToggleExpand,
-                    onOpenFile = onOpenFile,
-                    onRefresh = onRefreshBrowse,
-                    onCreateFile = onCreateFile,
-                    onCreateFolder = onCreateFolder,
-                    onRenameEntry = onRenameEntry,
-                    onDeleteEntry = onDeleteEntry,
-                    onCopyEntry = onCopyEntry,
-                    onCutEntry = onCutEntry,
-                    onPasteEntry = onPasteEntry,
-                    onClearClipboard = onClearClipboard,
-                    onImportFiles = onImportFiles,
-                    onImportFolder = onImportFolder,
-                    onCopyPath = onCopyPath
-                )
-            }
+            SessionListContent(
+                sessions = sessions,
+                currentSessionId = currentSessionId,
+                agentStates = agentStates,
+                awaitingPermissionSessionIds = awaitingPermissionSessionIds,
+                subSessionsByParent = subSessionsByParent,
+                listState = listState,
+                selectionMode = isSelectionMode,
+                selectedSessionIds = selectedSessionIds,
+                onToggleSelectSession = { s ->
+                    if (s.id in selectedSessionIds) selectedSessionIds.remove(s.id)
+                    else selectedSessionIds.add(s.id)
+                },
+                onSelect = onSelect,
+                onLongClick = { menuSession = it }
+            )
         }
 
-        SettingsGroup {
-            SettingsRow(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            RoundButton(
                 icon = FeatherIcons.Settings,
-                title = stringResource(R.string.chat_settings),
+                label = stringResource(R.string.chat_settings),
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                content = MaterialTheme.colorScheme.onSurface,
                 onClick = onNavigateToSettings,
                 modifier = Modifier.onboardingTarget(OnboardingStep.ENTER_SETTINGS)
+            )
+            RoundButton(
+                icon = FeatherIcons.Edit,
+                label = stringResource(R.string.chat_new_session_btn),
+                container = MaterialTheme.colorScheme.primary,
+                content = MaterialTheme.colorScheme.onPrimary,
+                onClick = onNewChat
             )
         }
     }
@@ -582,20 +600,12 @@ private fun SessionListContent(
         // 每个分组占一个 item、组内 forEach 全量渲染会让 LazyColumn 失去惰性：
         // 「最近 30 天」这种分组有上百个会话时，一个 item 就要组合上百行。分组头与会话各自成 item。
         groups.forEach { group ->
-            item(key = "group-${group.groupKey}", contentType = "group-header") {
-                SettingsGroupHeader(
-                    text = sessionGroupLabel(group.groupKey, group.sessions.first())
-                )
-            }
             itemsIndexed(
                 items = group.sessions,
                 key = { _, session -> session.id },
                 contentType = { _, _ -> "session" }
             ) { index, session ->
                 Column {
-                    if (index > 0) {
-                        if (group.groupKey == "pinned") Spacer(Modifier.height(Spacing.sm)) else SettingsDivider()
-                    }
                     val state = agentStates[session.id]
                     val isExecuting = state is AgentUIState.Loading || state is AgentUIState.Streaming
                     val subSessions = subSessionsByParent[session.id].orEmpty()
@@ -999,4 +1009,152 @@ private fun sessionGroupLabel(groupKey: String, anchorSession: ChatSession): Str
         stringResource(R.string.session_group_month_format),
         Locale.getDefault()
     ).format(Date(anchorSession.updatedAt))
+}
+
+@Composable
+private fun DrawerRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.mdLarge))
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.width(Spacing.xl))
+        Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun RoundButton(
+    icon: ImageVector,
+    label: String,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(onClick = onClick, shape = CircleShape, color = container, modifier = modifier.size(48.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(22.dp), content)
+        }
+    }
+}
+
+/** Selected project name plus the folder button that opens the project popup. */
+@Composable
+private fun ProjectHeader(
+    workspaces: List<Workspace>,
+    currentName: String?,
+    onOpen: () -> Unit,
+    hasRunningSessions: () -> Boolean,
+    onSelect: (String) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<String?>(null) }
+    val below = with(LocalDensity.current) { 44.dp.roundToPx() }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = currentName ?: stringResource(R.string.projects_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Box {
+            IconButton(onClick = { onOpen(); open = true }) {
+                Icon(
+                    FeatherIcons.Folder,
+                    stringResource(R.string.projects_title),
+                    Modifier.size(20.dp),
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (open) {
+                Popup(
+                    alignment = Alignment.TopEnd,
+                    offset = IntOffset(0, below),
+                    onDismissRequest = { open = false },
+                    properties = PopupProperties(focusable = true)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        shadowElevation = 8.dp,
+                        modifier = Modifier.width(240.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(Spacing.sm)
+                        ) {
+                            workspaces.forEach { ws ->
+                                val selected = ws.name == currentName
+                                val tint = when {
+                                    !ws.available -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    selected -> MaterialTheme.semanticColors.info
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(Radius.xxl))
+                                        .background(
+                                            if (selected) MaterialTheme.semanticColors.info.copy(alpha = 0.12f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable(enabled = ws.available) {
+                                            open = false
+                                            if (!selected) {
+                                                if (hasRunningSessions()) pending = ws.name else onSelect(ws.name)
+                                            }
+                                        }
+                                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(FeatherIcons.Folder, null, Modifier.size(20.dp), tint)
+                                    Spacer(Modifier.width(Spacing.md))
+                                    Text(
+                                        ws.name,
+                                        color = tint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (selected) Icon(FeatherIcons.Check, null, Modifier.size(18.dp), tint)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pending?.let { name ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.workspace_switch)) },
+            text = { Text(stringResource(R.string.workspace_switch_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { pending = null; onSelect(name) }) {
+                    Text(stringResource(R.string.workspace_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
 }

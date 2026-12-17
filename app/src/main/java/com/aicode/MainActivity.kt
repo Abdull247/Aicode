@@ -676,7 +676,26 @@ fun AppNavigation(
     // Sidebar body: the modal drawer and the permanent wide-screen sidebar share it, avoiding a
     // few dozen duplicated parameters in two places.
     val drawerBody: @Composable () -> Unit = {
+        val workspaces by workspaceViewModel.workspaces.collectAsStateWithLifecycle()
+        val closeDrawer: () -> Unit = {
+            if (!permanentDrawer) scope.launch { drawerState.snapTo(DrawerValue.Closed) }
+        }
         ChatDrawerContent(
+            workspaces = workspaces,
+            currentWorkspaceName = currentWorkspace?.name,
+            onSelectWorkspace = { name ->
+                agentViewModel.stopAllAndCloseTerminal()
+                workspaceViewModel.selectWorkspace(name)
+            },
+            onProjectMenuOpened = { workspaceViewModel.refreshAvailability() },
+            hasRunningSessions = { agentViewModel.hasRunningSessionsInCurrentWorkspace() },
+            onOpenProjects = {
+                closeDrawer()
+                if (!navController.popBackStack("projects", false)) navController.navigate("projects")
+            },
+            onOpenEditor = { closeDrawer(); openFile("", 0, false) },
+            onOpenGit = { closeDrawer(); openWorkbench(WorkbenchPaneKind.GIT) },
+            onNewChat = { agentViewModel.newSession(); closeDrawer() },
             sessions = sessions,
             currentSessionId = currentSessionId,
             agentStates = agentStates,
@@ -1063,7 +1082,7 @@ fun AppNavigation(
             gesturesEnabled = currentRoute == "chat" || drawerState.isOpen,
             drawerContent = {
                 ModalDrawerSheet(
-                    drawerShape = RectangleShape,
+                    drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
                     drawerContainerColor = settingsPageBackground(),
                     drawerTonalElevation = 0.dp,
                     modifier = Modifier.width(drawerWidth())

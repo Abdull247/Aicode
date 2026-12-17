@@ -172,13 +172,13 @@ data class AppThemePreset(
                 primary = Color(0xFFFFFFFF),
                 secondary = Color(0xFFC3C2B7),
                 tertiary = Color(0xFF9AAF7C),
-                background = Color(0xFF1C1C1B),
-                surface = Color(0xFF242423),
-                surfaceVariant = Color(0xFF2F2F2F),
+                background = Color(0xFF111111),
+                surface = Color(0xFF1A1A1A),
+                surfaceVariant = Color(0xFF262626),
                 onSurface = Color(0xFFFFFFFF),
                 onSurfaceVariant = Color(0xFFC3C2B7),
                 outline = Color(0xFF6E6E6A),
-                outlineVariant = Color(0xFF3A3A38)
+                outlineVariant = Color(0xFF333333)
             )
         ).let { preset ->
             preset.copy(
@@ -188,8 +188,8 @@ data class AppThemePreset(
                     send = Color(0xFF141413)
                 ),
                 dark = preset.dark.withChatColors(
-                    chrome = Color(0xFF242423),
-                    buttonFill = Color(0xFF313131),
+                    chrome = Color(0xFF1A1A1A),
+                    buttonFill = Color(0xFF2F2F2F),
                     send = Color(0xFFFFFFFF)
                 )
             )
@@ -207,7 +207,7 @@ data class AppThemePreset(
             )
 
         fun findById(id: String?): AppThemePreset =
-            ALL_PRESETS.firstOrNull { it.id == id } ?: COFFEE
+            ALL_PRESETS.firstOrNull { it.id == id } ?: CHARCOAL
 
         private fun fromSeeds(
             id: String,
