@@ -152,7 +152,59 @@ data class AppThemePreset(
             )
         )
 
-        val ALL_PRESETS = listOf(DEFAULT, COFFEE, GRAPHITE, FOREST)
+        /** Charcoal: neutral warm grays with white accents. */
+        val CHARCOAL = fromSeeds(
+            id = "charcoal",
+            nameRes = R.string.theme_preset_charcoal,
+            lightSeed = AppThemeSeed(
+                primary = Color(0xFF141413),
+                secondary = Color(0xFF5E5D59),
+                tertiary = Color(0xFF788C5D),
+                background = Color(0xFFFAF9F5),
+                surface = Color(0xFFFFFFFF),
+                surfaceVariant = Color(0xFFF0EEE6),
+                onSurface = Color(0xFF141413),
+                onSurfaceVariant = Color(0xFF5E5D59),
+                outline = Color(0xFFB0AEA5),
+                outlineVariant = Color(0xFFE5E4DF)
+            ),
+            darkSeed = AppThemeSeed(
+                primary = Color(0xFFFFFFFF),
+                secondary = Color(0xFFC3C2B7),
+                tertiary = Color(0xFF9AAF7C),
+                background = Color(0xFF1C1C1B),
+                surface = Color(0xFF242423),
+                surfaceVariant = Color(0xFF2F2F2F),
+                onSurface = Color(0xFFFFFFFF),
+                onSurfaceVariant = Color(0xFFC3C2B7),
+                outline = Color(0xFF6E6E6A),
+                outlineVariant = Color(0xFF3A3A38)
+            )
+        ).let { preset ->
+            preset.copy(
+                light = preset.light.withChatColors(
+                    chrome = Color(0xFFFFFFFF),
+                    buttonFill = Color(0xFFF0EEE6),
+                    send = Color(0xFF141413)
+                ),
+                dark = preset.dark.withChatColors(
+                    chrome = Color(0xFF242423),
+                    buttonFill = Color(0xFF313131),
+                    send = Color(0xFFFFFFFF)
+                )
+            )
+        }
+
+        val ALL_PRESETS = listOf(DEFAULT, COFFEE, GRAPHITE, FOREST, CHARCOAL)
+
+        private fun AppThemeColors.withChatColors(chrome: Color, buttonFill: Color, send: Color) =
+            copy(
+                semanticColors = semanticColors.copy(
+                    chatChrome = chrome,
+                    chatButtonFill = buttonFill,
+                    sendButton = send
+                )
+            )
 
         fun findById(id: String?): AppThemePreset =
             ALL_PRESETS.firstOrNull { it.id == id } ?: COFFEE

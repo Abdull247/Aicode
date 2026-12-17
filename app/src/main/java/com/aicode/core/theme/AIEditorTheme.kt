@@ -73,7 +73,10 @@ data class AppSemanticColors(
     val pageBackground: Color,
     val mutedSurface: Color,
     val capsuleSurface: Color,
-    val buttonMutedBg: Color
+    val buttonMutedBg: Color,
+    val chatChrome: Color? = null,
+    val chatButtonFill: Color? = null,
+    val sendButton: Color? = null
 )
 
 val LightSemanticColors = AppSemanticColors(
@@ -140,6 +143,7 @@ val MaterialTheme.semanticColors: AppSemanticColors
 @ReadOnlyComposable
 fun chatChromeColor(): Color {
     val semantic = MaterialTheme.semanticColors
+    semantic.chatChrome?.let { return it }
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     return if (light) {
         lerp(semantic.pageBackground, Color.White, 0.82f)

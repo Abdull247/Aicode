@@ -2049,4 +2049,5 @@
     <string name="chat_menu_photos">Photos</string>
     <string name="chat_menu_files">Files</string>
     <string name="chat_menu_project">Project</string>
+    <string name="theme_preset_charcoal">Charcoal</string>
 </resources>

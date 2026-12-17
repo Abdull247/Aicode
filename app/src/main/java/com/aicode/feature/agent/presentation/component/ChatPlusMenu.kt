@@ -51,6 +51,7 @@ import com.aicode.R
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.chatChromeColor
+import com.aicode.core.theme.semanticColors
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
 import compose.icons.FeatherIcons
@@ -72,7 +73,8 @@ internal fun chatFloatingBorderColor(): Color =
 
 @Composable
 internal fun chatButtonFillColor(): Color =
-    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    MaterialTheme.semanticColors.chatButtonFill
+        ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
 @Composable
 internal fun PlusButton(onClick: () -> Unit) {

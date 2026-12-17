@@ -1,6 +1,16 @@
 package com.aicode.feature.agent.presentation.component
 
 import android.content.ClipData
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.BoxScope
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -132,7 +142,15 @@ private val INPUT_FIELD_MIN_HEIGHT = 44.dp
 private val INPUT_FIELD_MAX_HEIGHT = 140.dp
 
 /** Default M3 unlabeled TextField content padding; used to measure overflow. */
-private val INPUT_FIELD_CONTENT_PADDING = 16.dp
+private val INPUT_FIELD_CONTENT_PADDING = 10.dp
+private val INPUT_FIELD_VERTICAL_PADDING = 10.dp
+
+/** Floating box geometry: inner inset, button slots and outer margins. */
+private val INPUT_BAR_INSET = 6.dp
+private val INPUT_BAR_SLOT = 44.dp
+private val INPUT_BAR_TOGGLE_SLOT = 40.dp
+private val INPUT_BAR_MARGIN_COLLAPSED = 10.dp
+private val INPUT_BAR_MARGIN_EXPANDED = 6.dp
 
 @Composable
 internal fun ChatInputBar(
@@ -185,6 +203,7 @@ internal fun ChatInputBar(
     /** 消息列表正在滚动时内容区淡出到 40%，停止滚动恢复；用于长列表阅读时降低底部干扰（同 git 页 tab 栏）。 */
     isScrolling: Boolean = false,
     forceOpenModelSheet: Boolean = false,
+    forceExpanded: Boolean = false,
     onSelectModelInOnboarding: (() -> Unit)? = null,
     onModelSheetDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -219,7 +238,7 @@ internal fun ChatInputBar(
         val horizontalPaddingPx = with(inputDensity) { INPUT_FIELD_CONTENT_PADDING.toPx() }
         val contentWidthPx = inputFieldWidthPx - (horizontalPaddingPx * 2).toInt()
         val maxTextHeightPx = with(inputDensity) {
-            (INPUT_FIELD_MAX_HEIGHT - INPUT_FIELD_CONTENT_PADDING * 2).toPx()
+            (INPUT_FIELD_MAX_HEIGHT - INPUT_FIELD_VERTICAL_PADDING * 2).toPx()
         }
         contentWidthPx > 0 && value.isNotEmpty() && textMeasurer.measure(
             text = AnnotatedString(value),
@@ -242,6 +261,11 @@ internal fun ChatInputBar(
         // 渐变终点固定在蒙版可视高度内：若跟随整个 Box（含 imeInset 被键盘拉长的部分），
         // 键盘弹起时可见区域只占渐变前段，alpha 被摊薄到几乎透明——看起来像没有蒙版。
         val maskGradientEndY = with(LocalDensity.current) { INPUT_BAR_MASK_HEIGHT.toPx() }
+        val maskColor = if (MaterialTheme.semanticColors.chatChrome != null) {
+            MaterialTheme.colorScheme.background
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -257,8 +281,8 @@ internal fun ChatInputBar(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
+                                maskColor.copy(alpha = 0f),
+                                maskColor.copy(alpha = 0.98f)
                             ),
                             startY = 0f,
                             endY = maskGradientEndY
@@ -365,12 +389,37 @@ internal fun ChatInputBar(
                 )
             }
 
+            var inputFocused by remember { mutableStateOf(false) }
+            var barWidthPx by remember { mutableStateOf(0) }
+            val keyboardOpen = WindowInsets.ime.getBottom(inputDensity) >
+                WindowInsets.navigationBars.getBottom(inputDensity) ||
+                (Build.VERSION.SDK_INT < 30 && inputFocused)
+            // Measured against the collapsed width only, so the state can't flip back and forth.
+            val needsRoom = remember(value, barWidthPx, inputDensity, inputTextStyle) {
+                val room = barWidthPx - with(inputDensity) {
+                    ((INPUT_BAR_MARGIN_COLLAPSED + INPUT_BAR_INSET + INPUT_BAR_SLOT +
+                        INPUT_FIELD_CONTENT_PADDING) * 2).roundToPx()
+                }
+                value.contains('\n') || (room > 0 && value.isNotEmpty() && textMeasurer.measure(
+                    text = AnnotatedString(value),
+                    style = inputTextStyle,
+                    constraints = Constraints(maxWidth = room)
+                ).lineCount > 1)
+            }
+            val expanded = forceExpanded || keyboardOpen || needsRoom || pendingAttachments.isNotEmpty()
+            val expand by animateFloatAsState(
+                targetValue = if (expanded) 1f else 0f,
+                animationSpec = tween(250),
+                label = "inputbar-expand"
+            )
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.md)
-                    .padding(bottom = imeInset + Spacing.sm),
-                shape = RoundedCornerShape(Radius.xxl),
+                    .onSizeChanged { barWidthPx = it.width }
+                    .padding(horizontal = lerp(INPUT_BAR_MARGIN_COLLAPSED, INPUT_BAR_MARGIN_EXPANDED, expand))
+                    .padding(bottom = imeInset + INPUT_BAR_INSET),
+                shape = RoundedCornerShape(lerp(28.dp, Radius.xxl, expand)),
                 color = chatChromeColor(),
                 border = BorderStroke(1.dp, chatFloatingBorderColor()),
                 tonalElevation = 0.dp,
@@ -379,105 +428,123 @@ internal fun ChatInputBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+                    .padding(INPUT_BAR_INSET)
             ) {
                 PendingAttachmentPreviewList(
                     attachments = pendingAttachments,
                     onRemoveAttachment = onRemoveAttachment
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    TextField(
-                        value = inputFieldValue,
-                        onValueChange = { new ->
-                            inputFieldValue = new
-                            onValueChange(new.text)
-                        },
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = INPUT_FIELD_MIN_HEIGHT, max = INPUT_FIELD_MAX_HEIGHT)
-                            .onSizeChanged { inputFieldWidthPx = it.width },
-                        placeholder = {
-                            Text(
-                                stringResource(if (isBusy) R.string.chat_queue_hint else R.string.chat_input_placeholder),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        enabled = true,
-                        keyboardOptions = if (enterToSend) {
-                            KeyboardOptions(imeAction = ImeAction.Send)
-                        } else {
-                            KeyboardOptions(imeAction = ImeAction.Default)
-                        },
-                        keyboardActions = if (enterToSend) {
-                            KeyboardActions(onSend = { onSend() })
-                        } else {
-                            KeyboardActions.Default
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent
+                            .fillMaxWidth()
+                            .padding(
+                                start = INPUT_BAR_SLOT * (1f - expand),
+                                end = INPUT_BAR_SLOT * (1f - expand),
+                                bottom = INPUT_BAR_SLOT * expand
+                            ),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        BasicTextField(
+                            value = inputFieldValue,
+                            onValueChange = { new ->
+                                inputFieldValue = new
+                                onValueChange(new.text)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = INPUT_FIELD_MIN_HEIGHT, max = INPUT_FIELD_MAX_HEIGHT)
+                                .onSizeChanged { inputFieldWidthPx = it.width }
+                                .onFocusChanged { inputFocused = it.isFocused },
+                            textStyle = inputTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = if (enterToSend) {
+                                KeyboardOptions(imeAction = ImeAction.Send)
+                            } else {
+                                KeyboardOptions(imeAction = ImeAction.Default)
+                            },
+                            keyboardActions = if (enterToSend) {
+                                KeyboardActions(onSend = { onSend() })
+                            } else {
+                                KeyboardActions.Default
+                            },
+                            decorationBox = { innerField ->
+                                Box(
+                                    modifier = Modifier.padding(
+                                        horizontal = INPUT_FIELD_CONTENT_PADDING,
+                                        vertical = INPUT_FIELD_VERTICAL_PADDING
+                                    ),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (inputFieldValue.text.isEmpty()) {
+                                        Text(
+                                            stringResource(if (isBusy) R.string.chat_queue_hint else R.string.chat_input_placeholder),
+                                            style = inputTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    innerField()
+                                }
+                            }
                         )
-                    )
 
-                    if (inputOverflows) {
-                        IconButton(
-                            onClick = { showFullScreenInput = true },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                FeatherIcons.Maximize,
-                                contentDescription = stringResource(R.string.chat_input_expand),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (inputOverflows) {
+                            IconButton(
+                                onClick = { showFullScreenInput = true },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    FeatherIcons.Maximize,
+                                    contentDescription = stringResource(R.string.chat_input_expand),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
-                }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.padding(start = Spacing.sm)) {
-                        PlusButton(onClick = { showPlusMenu = true })
-                        if (showPlusMenu) {
-                            ChatPlusMenu(
-                                workspaceViewModel = workspaceViewModel,
-                                currentMode = currentMode,
-                                canUploadFiles = canUploadFiles && !isBusy,
-                                canUploadImages = canUploadImages && !isBusy,
-                                onTakePhoto = onTakePhoto,
-                                onUploadImage = onUploadImage,
-                                onUploadFile = onUploadFile,
-                                onOpenWorkspace = { showWorkspacePicker = true },
-                                onSelectMode = onToggleMode,
-                                onDismiss = { showPlusMenu = false }
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(INPUT_BAR_SLOT),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.size(INPUT_BAR_SLOT), contentAlignment = Alignment.Center) {
+                            PlusButton(onClick = { showPlusMenu = true })
+                            if (showPlusMenu) {
+                                ChatPlusMenu(
+                                    workspaceViewModel = workspaceViewModel,
+                                    currentMode = currentMode,
+                                    canUploadFiles = canUploadFiles && !isBusy,
+                                    canUploadImages = canUploadImages && !isBusy,
+                                    onTakePhoto = onTakePhoto,
+                                    onUploadImage = onUploadImage,
+                                    onUploadFile = onUploadFile,
+                                    onOpenWorkspace = { showWorkspacePicker = true },
+                                    onSelectMode = onToggleMode,
+                                    onDismiss = { showPlusMenu = false }
+                                )
+                            }
+                        }
+
+                        // Stays composed while hidden, so an open model sheet isn't torn down.
+                        RevealSlot(expand) {
+                            ModelIconButton(
+                                provider = activeProvider,
+                                providers = providers,
+                                modelMetadata = modelMetadata,
+                                onSelectModel = onSelectModel,
+                                forceOpenSheet = forceOpenModelSheet,
+                                onSelectSuccessInOnboarding = onSelectModelInOnboarding,
+                                onSheetDismiss = onModelSheetDismiss,
+                                modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_MODEL_PICKER)
                             )
                         }
-                    }
-                    Spacer(Modifier.width(Spacing.sm))
-
-                    ModelIconButton(
-                        provider = activeProvider,
-                        providers = providers,
-                        modelMetadata = modelMetadata,
-                        onSelectModel = onSelectModel,
-                        forceOpenSheet = forceOpenModelSheet,
-                        onSelectSuccessInOnboarding = onSelectModelInOnboarding,
-                        onSheetDismiss = onModelSheetDismiss,
-                        modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_MODEL_PICKER)
-                    )
-                    Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.weight(1f))
 
                         // 元数据未命中时（如中转站改了模型名）退回全部档位由用户自选：
                         // 这类模型可能强制开启推理，隐藏按钮会导致无法调档。
@@ -487,14 +554,17 @@ internal fun ChatInputBar(
                                     ?.let { ReasoningEffort.fromValues(it) }
                             }.orEmpty().ifEmpty { ReasoningEffort.entries }
                         }
-                        ReasoningEffortSelector(
-                            effort = reasoningEffort,
-                            availableEfforts = availableEfforts,
-                            onChange = onReasoningEffortChange,
-                            enabled = !isBusy,
-                            modifier = Modifier.background(chatButtonFillColor(), CircleShape)
-                        )
-                    SendButton(canSend = canSend, hasContent = hasContent, isBusy = isBusy, tokenProgress = tokenProgress, tokenEstimated = tokenEstimated, onSend = onSend, onStop = onStop)
+                        RevealSlot(expand) {
+                            ReasoningEffortSelector(
+                                effort = reasoningEffort,
+                                availableEfforts = availableEfforts,
+                                onChange = onReasoningEffortChange,
+                                enabled = !isBusy,
+                                modifier = Modifier.background(chatButtonFillColor(), CircleShape)
+                            )
+                        }
+                        SendButton(canSend = canSend, hasContent = hasContent, isBusy = isBusy, tokenProgress = tokenProgress, tokenEstimated = tokenEstimated, onSend = onSend, onStop = onStop)
+                    }
                 }
             }
             }
@@ -618,6 +688,27 @@ private fun FullScreenInputDialog(
     }
 }
 
+/** Shrinks and fades its button away without removing it from composition. */
+@Composable
+private fun RevealSlot(fraction: Float, content: @Composable BoxScope.() -> Unit) {
+    Box(
+        modifier = Modifier
+            .width(INPUT_BAR_TOGGLE_SLOT * fraction)
+            .height(INPUT_BAR_SLOT)
+            .graphicsLayer {
+                alpha = fraction
+                clip = true
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier.requiredWidth(INPUT_BAR_TOGGLE_SLOT),
+            contentAlignment = Alignment.Center,
+            content = content
+        )
+    }
+}
+
 @Composable
 internal fun UploadIconButton(
     enabled: Boolean,
@@ -655,7 +746,7 @@ internal fun SendButton(
     val buttonColor = when {
         showStop -> MaterialTheme.colorScheme.error
         isBusy -> Brand.Orange
-        canSend -> MaterialTheme.semanticColors.success
+        canSend -> MaterialTheme.semanticColors.sendButton ?: MaterialTheme.semanticColors.success
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     // 前景色相对按钮底色而非主题：深色主题下的亮绿底用主题 onSurface（近白）会看不清。
@@ -668,7 +759,6 @@ internal fun SendButton(
     val clampedProgress = tokenProgress.coerceIn(0f, 1f)
     Box(
         modifier = Modifier
-            .padding(Spacing.xs)
             .size(44.dp),
         contentAlignment = Alignment.Center
     ) {
