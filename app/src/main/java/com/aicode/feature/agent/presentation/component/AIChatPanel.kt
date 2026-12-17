@@ -1383,7 +1383,7 @@ fun AIChatPanel(
         LocalAttachmentOpener provides attachmentOpener
     ) {
         Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = chatPageColor(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         Box(
@@ -1615,7 +1615,7 @@ fun AIChatPanel(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .widthIn(max = readableContentMaxWidth())
-                        .padding(start = Spacing.xs, end = Spacing.xs, top = topReserveDp)
+                        .padding(start = Spacing.xs, end = Spacing.xs, top = topReserveDp + 8.dp)
                 )
             }
 

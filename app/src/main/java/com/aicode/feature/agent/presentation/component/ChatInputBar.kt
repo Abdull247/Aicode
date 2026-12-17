@@ -12,6 +12,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxScope
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -261,7 +269,9 @@ internal fun ChatInputBar(
         // 渐变终点固定在蒙版可视高度内：若跟随整个 Box（含 imeInset 被键盘拉长的部分），
         // 键盘弹起时可见区域只占渐变前段，alpha 被摊薄到几乎透明——看起来像没有蒙版。
         val maskGradientEndY = with(LocalDensity.current) { INPUT_BAR_MASK_HEIGHT.toPx() }
-        val maskColor = if (MaterialTheme.semanticColors.chatChrome != null) {
+        val maskColor = if (isChatDark()) {
+            CHAT_PAGE_DARK
+        } else if (MaterialTheme.semanticColors.chatChrome != null) {
             MaterialTheme.colorScheme.background
         } else {
             MaterialTheme.colorScheme.surface
@@ -413,15 +423,25 @@ internal fun ChatInputBar(
                 label = "inputbar-expand"
             )
 
+            val navInset = with(inputDensity) {
+                WindowInsets.navigationBars.getBottom(inputDensity).toDp()
+            }
+            // 0 = keyboard closed, 1 = keyboard up; continuous so the bar never jumps.
+            val keyboardLift = ((imeInset - navInset) / 48.dp).coerceIn(0f, 1f)
+            val idleDrop = if (navInset <= 32.dp) {
+                (navInset + INPUT_BAR_INSET - 8.dp).coerceAtLeast(0.dp)
+            } else 4.dp
+            val bottomGap = imeInset + INPUT_BAR_INSET - idleDrop * (1f - keyboardLift)
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { barWidthPx = it.width }
                     .padding(horizontal = lerp(INPUT_BAR_MARGIN_COLLAPSED, INPUT_BAR_MARGIN_EXPANDED, expand))
-                    .padding(bottom = imeInset + INPUT_BAR_INSET),
+                    .padding(bottom = bottomGap),
                 shape = RoundedCornerShape(lerp(28.dp, Radius.xxl, expand)),
-                color = chatChromeColor(),
-                border = BorderStroke(1.dp, chatFloatingBorderColor()),
+                color = if (isChatDark()) Color(0xFF20201F) else chatChromeColor(),
+                border = BorderStroke(1.dp, if (isChatDark()) Color(0xFF313131) else chatFloatingBorderColor()),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp
             ) {
@@ -454,6 +474,7 @@ internal fun ChatInputBar(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .animateContentSize(animationSpec = tween(180))
                                 .heightIn(min = INPUT_FIELD_MIN_HEIGHT, max = INPUT_FIELD_MAX_HEIGHT)
                                 .onSizeChanged { inputFieldWidthPx = it.width }
                                 .onFocusChanged { inputFocused = it.isFocused },
@@ -743,7 +764,7 @@ internal fun SendButton(
     // AI 工作中：输入框为空显示停止按钮；有内容显示橙色发送（消息排队发送）；空闲时按常规发送按钮
     val showStop = isBusy && !hasContent
     val clickable = showStop || canSend
-    val buttonColor = when {
+    val targetColor = when {
         showStop -> MaterialTheme.colorScheme.error
         isBusy -> Brand.Orange
         canSend -> MaterialTheme.semanticColors.sendButton ?: MaterialTheme.semanticColors.success
@@ -752,9 +773,16 @@ internal fun SendButton(
     // 前景色相对按钮底色而非主题：深色主题下的亮绿底用主题 onSurface（近白）会看不清。
     val iconTint = when {
         !clickable -> MaterialTheme.colorScheme.onSurfaceVariant
-        buttonColor.luminance() > 0.5f -> Color(0xFF1C1C1E)
+        targetColor.luminance() > 0.5f -> Color(0xFF1C1C1E)
         else -> Color.White
     }
+    val buttonColor by animateColorAsState(targetColor, tween(220), label = "send-color")
+    val tint by animateColorAsState(iconTint, tween(220), label = "send-tint")
+    val buttonScale by animateFloatAsState(
+        targetValue = if (clickable) 1f else 0.86f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow),
+        label = "send-scale"
+    )
     val arcColor = buttonColor.copy(alpha = 0.85f)
     val clampedProgress = tokenProgress.coerceIn(0f, 1f)
     Box(
@@ -790,23 +818,27 @@ internal fun SendButton(
         Box(
             modifier = Modifier
                 .size(36.dp)
+                .graphicsLayer {
+                    scaleX = buttonScale
+                    scaleY = buttonScale
+                }
                 .clip(CircleShape)
                 .background(buttonColor)
                 .clickable(enabled = clickable, onClick = if (showStop) onStop else onSend),
             contentAlignment = Alignment.Center
         ) {
-            if (showStop) {
+            AnimatedContent(
+                targetState = showStop,
+                transitionSpec = {
+                    (scaleIn(tween(180)) + fadeIn(tween(180))) togetherWith
+                        (scaleOut(tween(120)) + fadeOut(tween(120)))
+                },
+                label = "send-icon"
+            ) { stop ->
                 Icon(
-                    FeatherIcons.Square,
-                    contentDescription = stringResource(R.string.chat_stop),
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            } else {
-                Icon(
-                    FeatherIcons.ArrowUp,
-                    contentDescription = stringResource(R.string.chat_send),
-                    tint = iconTint,
+                    if (stop) FeatherIcons.Square else FeatherIcons.ArrowUp,
+                    contentDescription = stringResource(if (stop) R.string.chat_stop else R.string.chat_send),
+                    tint = tint,
                     modifier = Modifier.size(18.dp)
                 )
             }

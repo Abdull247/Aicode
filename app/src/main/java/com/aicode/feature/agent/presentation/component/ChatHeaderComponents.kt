@@ -4,6 +4,14 @@ import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import compose.icons.feathericons.Edit
+import compose.icons.feathericons.MoreVertical
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +58,19 @@ import compose.icons.feathericons.Menu
 import compose.icons.feathericons.Plus
 
 /** Header content height excluding the status bar: one title line, one model line, 48dp icons. */
-internal const val CHAT_HEADER_HEIGHT_DP = 52
+internal const val CHAT_HEADER_HEIGHT_DP = 60
+
+internal val CHAT_TOP_BAR_DARK = Color(0xFF0B0B0B)
+internal val CHAT_PAGE_DARK = Color(0xFF151515)
+private val CHAT_CIRCLE_DARK = Color(0xFF2A2A2A)
+private val CHAT_TOP_CURVE = 24.dp
+
+@Composable
+internal fun isChatDark(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+@Composable
+internal fun chatPageColor(): Color =
+    if (isChatDark()) CHAT_PAGE_DARK else MaterialTheme.colorScheme.background
 
 /** Extra height in remote mode for the connection status + token stats row. */
 internal const val CHAT_HEADER_CONNECTION_ROW_DP = 28
@@ -92,14 +112,9 @@ internal fun ChatHeader(
     val titleColor = MaterialTheme.colorScheme.onBackground
     val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
     val headerHeight = (CHAT_HEADER_HEIGHT_DP + if (connectionState != null) CHAT_HEADER_CONNECTION_ROW_DP else 0).dp
-    val headerShape = RoundedCornerShape(Radius.xxl)
-    val headerModifier = modifier
-        .fillMaxWidth()
-        .statusBarsPadding()
-        .padding(horizontal = Spacing.xs)
-        .clip(headerShape)
-        .background(chatChromeColor())
-        .height(headerHeight)
+    val barColor = if (isChatDark()) CHAT_TOP_BAR_DARK else chatChromeColor()
+    val circleColor = if (isChatDark()) CHAT_CIRCLE_DARK else MaterialTheme.colorScheme.surfaceVariant
+    val edgeColor = if (isChatDark()) Color(0xFF313131) else MaterialTheme.colorScheme.outlineVariant
 
     val headerContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -111,58 +126,56 @@ internal fun ChatHeader(
             ) {
                 // Hide the hamburger on large screens: the sidebar is already visible.
                 if (showMenuButton) {
+                    Spacer(Modifier.width(Spacing.md))
                     IconButton(
                         onClick = onOpenDrawer,
-                        modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_SIDEBAR)
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(circleColor, CircleShape)
+                            .onboardingTarget(OnboardingStep.OPEN_SIDEBAR)
                     ) {
                         Icon(
                             FeatherIcons.Menu,
                             contentDescription = stringResource(R.string.chat_open_sidebar),
-                            tint = subtitleColor)
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(Spacing.sm))
-                }
-                // Title + model name share one column so the header stays two lines.
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = sessionTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = titleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        if (!modelName.isNullOrBlank()) {
-                            ModelLogoIcon(modelName = modelName, size = 14.dp)
-                        }
-                        Text(
-                            text = modelName?.takeIf { it.isNotBlank() }
-                                ?: stringResource(R.string.chat_no_model_selected),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = subtitleColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                            tint = titleColor,
+                            modifier = Modifier.size(22.dp))
                     }
                 }
-                WorkbenchIconButton(
-                    icon = ToolGridIcon,
-                    contentDescription = stringResource(R.string.chat_open_tools),
-                    active = toolsActive,
-                    onClick = onOpenTools
+                Text(
+                    text = sessionTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = Spacing.md)
                 )
-                IconButton(onClick = onNewChat) {
+                IconButton(
+                    onClick = onNewChat,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(circleColor, RoundedCornerShape(22.dp, 8.dp, 8.dp, 22.dp))
+                ) {
                     Icon(
-                        FeatherIcons.Plus,
+                        FeatherIcons.Edit,
                         contentDescription = stringResource(R.string.chat_new_session),
-                        tint = subtitleColor)
+                        tint = titleColor,
+                        modifier = Modifier.size(20.dp))
                 }
+                Spacer(Modifier.width(2.dp))
+                IconButton(
+                    onClick = onOpenTools,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(circleColor, RoundedCornerShape(8.dp, 22.dp, 22.dp, 8.dp))
+                ) {
+                    Icon(
+                        FeatherIcons.MoreVertical,
+                        contentDescription = stringResource(R.string.chat_open_tools),
+                        tint = if (toolsActive) MaterialTheme.colorScheme.primary else titleColor,
+                        modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(Spacing.md))
             }
             // Remote mode only: connection status + token stats.
             if (connectionState != null) {
@@ -184,45 +197,45 @@ internal fun ChatHeader(
         }
     }
 
-    Box(
-        modifier = headerModifier,
-        content = headerContent
-    )
-}
-
-/** Workbench entry in the header: highlighted while the matching right pane is open. */
-@Composable
-private fun WorkbenchIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    IconButton(onClick = onClick) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .then(
-                    if (active) {
-                        Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    } else {
-                        Modifier
-                    }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = contentDescription,
-                tint = if (active) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
+                .fillMaxWidth()
+                .background(barColor)
+                .statusBarsPadding()
+                .height(headerHeight),
+            content = headerContent
+        )
+        ChatTopCurve(barColor, edgeColor)
+    }
+}
+
+/** Rounded, bordered top edge of the chat area; the middle stays clear so messages scroll under it. */
+@Composable
+private fun ChatTopCurve(barColor: Color, edgeColor: Color) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(CHAT_TOP_CURVE)) {
+        val r = size.height
+        val w = size.width
+        val line = 1.dp.toPx()
+        val h = line / 2f
+        val corners = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(r, 0f)
+            arcTo(Rect(0f, 0f, 2 * r, 2 * r), 270f, -90f, false)
+            close()
+            moveTo(w, 0f)
+            lineTo(w - r, 0f)
+            arcTo(Rect(w - 2 * r, 0f, w, 2 * r), 270f, 90f, false)
+            close()
         }
+        drawPath(corners, barColor)
+        val edge = Path().apply {
+            moveTo(h, r)
+            arcTo(Rect(h, h, 2 * r - h, 2 * r - h), 180f, 90f, false)
+            lineTo(w - r, h)
+            arcTo(Rect(w - 2 * r + h, h, w - h, 2 * r - h), 270f, 90f, false)
+        }
+        drawPath(edge, edgeColor, style = Stroke(width = line))
     }
 }
 
