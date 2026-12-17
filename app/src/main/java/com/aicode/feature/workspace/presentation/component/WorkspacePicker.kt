@@ -159,6 +159,35 @@ fun WorkspaceIconButton(
     )
 }
 
+/** Picker without its own trigger; opened from the chat plus menu. */
+@Composable
+fun WorkspaceMenuHost(
+    viewModel: WorkspaceViewModel,
+    showPicker: Boolean,
+    onDismissPicker: () -> Unit,
+    hasRunningSessions: () -> Boolean,
+    onSwitchConfirmed: () -> Unit,
+    onCreateProject: () -> Unit
+) {
+    val initError by viewModel.initError.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(initError) {
+        if (initError != null) {
+            Toast.makeText(context, initError, Toast.LENGTH_LONG).show()
+            viewModel.consumeInitError()
+        }
+    }
+
+    WorkspaceSelectionHost(
+        visible = showPicker,
+        onDismiss = onDismissPicker,
+        viewModel = viewModel,
+        hasRunningSessions = hasRunningSessions,
+        onSwitchConfirmed = onSwitchConfirmed,
+        onCreateProject = onCreateProject
+    )
+}
+
 /**
  * 工作区选择面板 + 切换确认弹窗的公共宿主:Chip 与 IconButton 两个入口共用,
  * 有会话运行时切换需先确认(确认回调由调用方执行停止逻辑)。

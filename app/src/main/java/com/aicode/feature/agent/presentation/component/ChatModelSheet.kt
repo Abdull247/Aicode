@@ -92,14 +92,15 @@ internal fun ReasoningEffortSelector(
     effort: ReasoningEffort,
     availableEfforts: List<ReasoningEffort>,
     onChange: (ReasoningEffort) -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    modifier: Modifier = Modifier
 ) {
     var showSheet by remember { mutableStateOf(false) }
     Box {
         IconButton(
             onClick = { showSheet = true },
             enabled = enabled,
-            modifier = Modifier.size(36.dp)
+            modifier = modifier.size(36.dp)
         ) {
             Icon(
                 FeatherIcons.Zap,

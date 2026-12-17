@@ -104,7 +104,7 @@ import com.aicode.feature.settings.domain.model.ModelMetadata
 import com.aicode.feature.settings.domain.model.modelMetadataKey
 import com.aicode.feature.settings.domain.model.ProviderDashboardState
 import com.aicode.feature.workspace.presentation.WorkspaceViewModel
-import com.aicode.feature.workspace.presentation.component.WorkspaceIconButton
+import com.aicode.feature.workspace.presentation.component.WorkspaceMenuHost
 import com.aicode.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
@@ -191,7 +191,8 @@ internal fun ChatInputBar(
 ) {
     val hasContent = value.isNotBlank() || pendingAttachments.isNotEmpty()
     val canSend = hasContent
-    var showAttachmentSheet by remember { mutableStateOf(false) }
+    var showPlusMenu by remember { mutableStateOf(false) }
+    var showWorkspacePicker by remember { mutableStateOf(false) }
     var showFullScreenInput by remember { mutableStateOf(false) }
     // TextField 的 String 重载在整串替换时会保留旧 selection 下标（点快捷命令补全时光标会停在中间），
     // 这里自持 TextFieldValue：外部改值时把光标移到末尾。
@@ -364,11 +365,14 @@ internal fun ChatInputBar(
                 )
             }
 
-            val inputBarShape = RoundedCornerShape(topStart = Radius.xxl, topEnd = Radius.xxl)
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = inputBarShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md)
+                    .padding(bottom = imeInset + Spacing.sm),
+                shape = RoundedCornerShape(Radius.xxl),
                 color = chatChromeColor(),
+                border = BorderStroke(1.dp, chatFloatingBorderColor()),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp
             ) {
@@ -376,7 +380,6 @@ internal fun ChatInputBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
-                    .padding(bottom = imeInset)
             ) {
                 PendingAttachmentPreviewList(
                     attachments = pendingAttachments,
@@ -445,45 +448,36 @@ internal fun ChatInputBar(
                         .padding(horizontal = Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AgentModeChip(
-                            mode = currentMode,
-                            onClick = {
-                                // 三档循环：构建 → 计划 → 提问（对齐 Claude Code 的 Build/Plan/Ask）
-                                val nextMode = when (currentMode) {
-                                    AgentMode.BUILD -> AgentMode.PLAN
-                                    AgentMode.PLAN -> AgentMode.ASK
-                                    AgentMode.ASK -> AgentMode.BUILD
-                                }
-                                onToggleMode(nextMode)
-                            }
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-
-                        ModelIconButton(
-                            provider = activeProvider,
-                            providers = providers,
-                            modelMetadata = modelMetadata,
-                            onSelectModel = onSelectModel,
-                            forceOpenSheet = forceOpenModelSheet,
-                            onSelectSuccessInOnboarding = onSelectModelInOnboarding,
-                            onSheetDismiss = onModelSheetDismiss,
-                            modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_MODEL_PICKER)
-                        )
-
-                        if (workspaceViewModel != null) {
-                            WorkspaceIconButton(
-                                viewModel = workspaceViewModel,
-                                hasRunningSessions = hasRunningSessions,
-                                onSwitchConfirmed = onSwitchWorkspaceConfirmed,
-                                onCreateProject = onCreateProject,
-                                modifier = Modifier.size(36.dp),
-                                iconSize = 20.dp
+                    Box(modifier = Modifier.padding(start = Spacing.sm)) {
+                        PlusButton(onClick = { showPlusMenu = true })
+                        if (showPlusMenu) {
+                            ChatPlusMenu(
+                                workspaceViewModel = workspaceViewModel,
+                                currentMode = currentMode,
+                                canUploadFiles = canUploadFiles && !isBusy,
+                                canUploadImages = canUploadImages && !isBusy,
+                                onTakePhoto = onTakePhoto,
+                                onUploadImage = onUploadImage,
+                                onUploadFile = onUploadFile,
+                                onOpenWorkspace = { showWorkspacePicker = true },
+                                onSelectMode = onToggleMode,
+                                onDismiss = { showPlusMenu = false }
                             )
                         }
+                    }
+                    Spacer(Modifier.width(Spacing.sm))
+
+                    ModelIconButton(
+                        provider = activeProvider,
+                        providers = providers,
+                        modelMetadata = modelMetadata,
+                        onSelectModel = onSelectModel,
+                        forceOpenSheet = forceOpenModelSheet,
+                        onSelectSuccessInOnboarding = onSelectModelInOnboarding,
+                        onSheetDismiss = onModelSheetDismiss,
+                        modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_MODEL_PICKER)
+                    )
+                    Spacer(Modifier.weight(1f))
 
                         // 元数据未命中时（如中转站改了模型名）退回全部档位由用户自选：
                         // 这类模型可能强制开启推理，隐藏按钮会导致无法调档。
@@ -497,15 +491,9 @@ internal fun ChatInputBar(
                             effort = reasoningEffort,
                             availableEfforts = availableEfforts,
                             onChange = onReasoningEffortChange,
-                            enabled = !isBusy
+                            enabled = !isBusy,
+                            modifier = Modifier.background(chatButtonFillColor(), CircleShape)
                         )
-                    }
-                    UploadIconButton(
-                        enabled = !isBusy,
-                        icon = FeatherIcons.Plus,
-                        contentDescription = stringResource(R.string.chat_add_attachment),
-                        onClick = { showAttachmentSheet = true }
-                    )
                     SendButton(canSend = canSend, hasContent = hasContent, isBusy = isBusy, tokenProgress = tokenProgress, tokenEstimated = tokenEstimated, onSend = onSend, onStop = onStop)
                 }
             }
@@ -514,23 +502,14 @@ internal fun ChatInputBar(
         }
     }
 
-    if (showAttachmentSheet) {
-        AttachmentSheet(
-            canUploadFiles = canUploadFiles && !isBusy,
-            canUploadImages = canUploadImages && !isBusy,
-            onUploadFile = {
-                showAttachmentSheet = false
-                onUploadFile()
-            },
-            onUploadImage = {
-                showAttachmentSheet = false
-                onUploadImage()
-            },
-            onTakePhoto = {
-                showAttachmentSheet = false
-                onTakePhoto()
-            },
-            onDismiss = { showAttachmentSheet = false }
+    if (workspaceViewModel != null) {
+        WorkspaceMenuHost(
+            viewModel = workspaceViewModel,
+            showPicker = showWorkspacePicker,
+            onDismissPicker = { showWorkspacePicker = false },
+            hasRunningSessions = hasRunningSessions,
+            onSwitchConfirmed = onSwitchWorkspaceConfirmed,
+            onCreateProject = onCreateProject
         )
     }
 
@@ -1057,64 +1036,6 @@ private fun ErrorBubble(message: String) {
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * 会话模式芯片：点击在 构建 → 计划 → 提问 三档间循环（对齐 Claude Code 的 Build/Plan/Ask）。
- * 中文标签 + 模式图标；颜色区分：构建=成功绿、计划=主题蓝、提问=紫。
- */
-@Composable
-private fun AgentModeChip(
-    mode: AgentMode,
-    onClick: () -> Unit
-) {
-    val chipColor = when (mode) {
-        AgentMode.BUILD -> MaterialTheme.semanticColors.success
-        AgentMode.PLAN -> MaterialTheme.colorScheme.primaryContainer
-        AgentMode.ASK -> MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val chipTextColor = when (mode) {
-        AgentMode.BUILD -> MaterialTheme.semanticColors.onSuccess
-        AgentMode.PLAN -> MaterialTheme.colorScheme.onPrimaryContainer
-        AgentMode.ASK -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
-    val chipIcon = when (mode) {
-        AgentMode.BUILD -> FeatherIcons.Play
-        AgentMode.PLAN -> FeatherIcons.Map
-        AgentMode.ASK -> FeatherIcons.MessageCircle
-    }
-    val chipLabel = stringResource(
-        when (mode) {
-            AgentMode.BUILD -> R.string.chat_mode_build
-            AgentMode.PLAN -> R.string.chat_mode_plan
-            AgentMode.ASK -> R.string.chat_mode_ask
-        }
-    )
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = chipColor,
-        modifier = Modifier.clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = chipIcon,
-                contentDescription = null,
-                tint = chipTextColor,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = chipLabel,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = chipTextColor
-                )
-            )
         }
     }
 }
