@@ -542,6 +542,7 @@ fun AIChatPanel(
     onNavigateToBrowser: () -> Unit = {},
     onNavigateToNetwork: () -> Unit = {},
     onNavigateToEditor: () -> Unit = {},
+    onOpenFiles: () -> Unit = {},
     onNavigateToCredentials: () -> Unit = {},
     onAppConfigurations: () -> Unit = {},
     onBuildApk: () -> Unit = {},
@@ -1850,6 +1851,7 @@ fun AIChatPanel(
             }
             ScrollToBottomButton(
                 showScrollIcon = fastScrollLingering && isFarFromBottom,
+                onFilesClick = onOpenFiles,
                 onScrollClick = {
                     followBottom = true
                     scope.launch { snapToBottom() }
@@ -2022,9 +2024,9 @@ private class MessageEntryScheduler {
 private fun ScrollToBottomButton(
     showScrollIcon: Boolean,
     onScrollClick: () -> Unit,
+    onFilesClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
@@ -2033,8 +2035,7 @@ private fun ScrollToBottomButton(
         modifier = modifier
             .size(SCROLL_TO_BOTTOM_BTN_SIZE.dp)
             .clickable {
-                if (showScrollIcon) onScrollClick()
-                else Toast.makeText(context, R.string.common_coming_soon, Toast.LENGTH_SHORT).show()
+                if (showScrollIcon) onScrollClick() else onFilesClick()
             }
     ) {
         Box(contentAlignment = Alignment.Center) {

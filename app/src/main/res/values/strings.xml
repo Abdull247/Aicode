@@ -2054,4 +2054,5 @@
     <string name="drawer_editor">Editor</string>
     <string name="common_coming_soon">Coming soon</string>
     <string name="chat_files_shortcut">Files</string>
+    <string name="file_browser_page_title">Files</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.aicode
 
+import com.aicode.feature.agent.presentation.component.FileBrowserDialog
 import android.content.ClipData
 import android.net.Uri
 import android.os.Build
@@ -571,6 +572,7 @@ fun AppNavigation(
 
     // Tapping a file in the tree: images go to the built-in fullscreen viewer, APKs to the system
     // installer, everything else to the editor.
+    var showFiles by rememberSaveable { mutableStateOf(false) }
     val drawerImageViewerState = rememberImageViewerState()
     val drawerDecodeSpec = rememberViewerDecodeSpec()
     val drawerImageLoad = remember(agentViewModel.fileAccess, drawerDecodeSpec) {
@@ -597,7 +599,10 @@ fun AppNavigation(
                     agentViewModel.fileAccess
                 )
             }
-            else -> openFile(path, 0, true)
+            else -> {
+                showFiles = false
+                openFile(path, 0, true)
+            }
         }
     }
 
@@ -841,6 +846,7 @@ fun AppNavigation(
                                 onNavigateToBrowser = { openWorkbench(WorkbenchPaneKind.BROWSER) },
                                 onNavigateToNetwork = { navController.navigate("network") },
                                 onNavigateToEditor = { openFile("", 0, false) },
+                                onOpenFiles = { showFiles = true },
                                 onNavigateToCredentials = { navController.navigate("credentials") },
                                 onAppConfigurations = { navController.navigate("app-config") },
                                 onBuildApk = { navController.navigate("build-apk") },
@@ -1023,7 +1029,7 @@ fun AppNavigation(
                     fileTreeHost = editorFileTreeHost,
                     onBack = {
                         navController.popBackStack()
-                        if (openDrawerOnBack && !expanded) scope.launch { drawerState.open() }
+                        if (openDrawerOnBack && !expanded) showFiles = true
                     }
                 )
             }
@@ -1037,6 +1043,61 @@ fun AppNavigation(
     Box(modifier = Modifier.fillMaxSize()) {
     // 文件树里点开的图片走这个查看器；聊天面板自带一个，两层互不影响。
     ImageViewerHost(state = drawerImageViewerState, load = drawerImageLoad)
+    FileBrowserDialog(
+        visible = showFiles,
+        onDismiss = { showFiles = false },
+        browseState = browseState,
+        expandedPaths = expandedPaths,
+        expandingPath = expandingPath,
+        fileOpPaths = fileOpPaths,
+        clipboard = browseClipboard,
+        pasteConflict = pasteConflict,
+        onToggleExpand = { agentViewModel.toggleExpand(it) },
+        onOpenFile = openTreeEntry,
+        onRefreshBrowse = { agentViewModel.refreshBrowse() },
+        onCreateFile = { parent, name ->
+            agentViewModel.createBrowseFile(parent, name) { ok ->
+                if (!ok) toastFileOpFailed(context, R.string.file_browser_create_failed)
+            }
+        },
+        onCreateFolder = { parent, name ->
+            agentViewModel.createBrowseFolder(parent, name) { ok ->
+                if (!ok) toastFileOpFailed(context, R.string.file_browser_create_failed)
+            }
+        },
+        onRenameEntry = { path, newName ->
+            agentViewModel.renameBrowseEntry(path, newName) { ok ->
+                if (!ok) toastFileOpFailed(context, R.string.file_browser_rename_failed)
+            }
+        },
+        onDeleteEntry = { path ->
+            agentViewModel.deleteBrowseEntry(path) { ok ->
+                if (!ok) toastFileOpFailed(context, R.string.file_browser_delete_failed)
+            }
+        },
+        onCopyEntry = { path, name -> agentViewModel.copyBrowseEntry(path, name) },
+        onCutEntry = { path, name -> agentViewModel.cutBrowseEntry(path, name) },
+        onPasteEntry = { targetDir, onResult ->
+            agentViewModel.pasteBrowseEntry(targetDir, onResult)
+        },
+        onPasteOverwrite = { agentViewModel.pasteBrowseEntryOverwrite() },
+        onCancelPasteOverwrite = { agentViewModel.clearPasteConflict() },
+        onClearClipboard = { agentViewModel.clearBrowseClipboard() },
+        onImportFiles = { parent ->
+            pendingImportParent = parent
+            importFilesLauncher.launch(arrayOf("*/*"))
+        },
+        onImportFolder = { parent ->
+            pendingImportParent = parent
+            importFolderLauncher.launch(null)
+        },
+        onCopyPath = { path ->
+            scope.launch {
+                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("file-path", path)))
+                Toast.makeText(context, context.getString(R.string.git_toast_path_copied), Toast.LENGTH_SHORT).show()
+            }
+        }
+    )
     if (expanded) {
         // 大屏不套 ModalNavigationDrawer：侧栏常驻在左，抽屉那套 scrim / 手势 / 锚点在这里完全用不上。
         // 侧栏只在聊天页展开：设置页自己就是「菜单 + 详情」两栏，外面再套一层会话侧栏就成了三栏。

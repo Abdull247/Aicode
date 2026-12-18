@@ -1,6 +1,6 @@
 # Project source dump (chat page UI scope)
 # Root: /data/data/org.smartide.code/files/home/projects/CodeBasses/Aicode
-# Generated: 2026-12-17 19:53:42 +0100
+# Generated: 2026-12-18 08:33:54 +0100
 # Scope: chat page UI — input bar, message list items, tool-call items,
 # chat drawer / session list, chat presentation state, shared core UI/theme
 # pieces they use, chat strings and referenced supporting models.
@@ -2936,6 +2936,8 @@ class AIAgentViewModel @Inject constructor(
 ----- FILE: app/src/main/java/com/aicode/feature/agent/presentation/component/AIChatPanel.kt -----
 package com.aicode.feature.agent.presentation.component
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.togetherWith
 import android.content.ClipData
 import android.net.Uri
 import android.widget.Toast
@@ -3009,6 +3011,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -3068,6 +3071,7 @@ private const val CALIBRATE_TAIL_MS = 1_200L
 
 /** 滚动到底部按钮直径（dp）。 */
 private const val SCROLL_TO_BOTTOM_BTN_SIZE = 34
+private const val FAST_SCROLL_LINGER_MS = 1800L
 
 /** 连续新消息的入场错开间隔（ms）与总上限：一次插入很多卡片时不能让最后一张等好几秒。 */
 private const val MESSAGE_ENTRY_STAGGER_MS = 90L
@@ -3608,6 +3612,9 @@ fun AIChatPanel(
     // 横幅/面板/输入框任何形态下最后一条消息都停在悬浮层上方不被遮挡。
     val inputBarBottomReserveDp = 156.dp
     var floatingLayerHeightPx by remember { mutableStateOf(0) }
+    // Top of the visible input bar in window coordinates: the floating layer also contains
+    // the gradient mask, so its total height is taller than the bar itself.
+    var inputBarTopInWindowPx by remember { mutableStateOf(0) }
     val inputBarReservePx = with(LocalDensity.current) {
         (if (floatingLayerHeightPx > 0) floatingLayerHeightPx + FLOATING_LAYER_GAP_DP.toPx()
         else inputBarBottomReserveDp.toPx()).toInt()
@@ -4715,6 +4722,7 @@ fun AIChatPanel(
                     } else 0f
                 },
                 isScrolling = listState.isScrollInProgress,
+                onBarTopInWindowPx = { inputBarTopInWindowPx = it },
                 forceOpenModelSheet = onboardingStep == OnboardingStep.SIMULATE_CHOOSE_MODEL,
                 forceExpanded = onboardingStep != null,
                 onSelectModelInOnboarding = onSelectModelInOnboarding,
@@ -4759,23 +4767,34 @@ fun AIChatPanel(
             val permissionOffsetPx = with(LocalDensity.current) {
                 if (pendingPermission != null) permissionPanelHeightPx + Spacing.xs.toPx() else 0f
             }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = isFarFromBottom,
+            // 快速滚动按钮常驻：空闲时显示文件图标；用户滚动（且离底较远）时平滑切换为「回底」箭头，
+            // 停止滚动后保留片刻再变回文件图标。
+            var fastScrollLingering by remember { mutableStateOf(false) }
+            LaunchedEffect(listState.isScrollInProgress) {
+                if (listState.isScrollInProgress) {
+                    fastScrollLingering = true
+                } else if (fastScrollLingering) {
+                    delay(FAST_SCROLL_LINGER_MS)
+                    fastScrollLingering = false
+                }
+            }
+            val windowHeightPx = LocalView.current.height
+            val barTopOffsetPx = if (inputBarTopInWindowPx > 0 && windowHeightPx > 0) {
+                (windowHeightPx - inputBarTopInWindowPx).coerceAtLeast(0)
+            } else {
+                floatingLayerHeightPx
+            }
+            ScrollToBottomButton(
+                showScrollIcon = fastScrollLingering && isFarFromBottom,
+                onScrollClick = {
+                    followBottom = true
+                    scope.launch { snapToBottom() }
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Spacing.lg)
-                    .padding(bottom = with(LocalDensity.current) { (floatingLayerHeightPx + permissionOffsetPx + FLOATING_LAYER_GAP_DP.toPx()).toDp() })
-                    .graphicsLayer { alpha = if (listState.isScrollInProgress) 0.4f else 1f },
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut()
-            ) {
-                ScrollToBottomButton(
-                    onClick = {
-                        followBottom = true
-                        scope.launch { snapToBottom() }
-                    }
-                )
-            }
+                    .padding(bottom = with(LocalDensity.current) { (barTopOffsetPx + permissionOffsetPx + FLOATING_LAYER_GAP_DP.toPx()).toDp() })
+            )
 
             targetRewindMessageId?.let { targetId ->
                 val targetMsg = messages.find { it.id == targetId }
@@ -4934,12 +4953,14 @@ private class MessageEntryScheduler {
     }
 }
 
-/** 滚动到底部按钮：圆形，悬浮在输入框右上角，不在底部时显示。 */
+/** 快速滚动按钮：默认文件图标（点击提示敬请期待），滚动时切换为回底箭头。 */
 @Composable
 private fun ScrollToBottomButton(
-    onClick: () -> Unit,
+    showScrollIcon: Boolean,
+    onScrollClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
@@ -4947,15 +4968,37 @@ private fun ScrollToBottomButton(
         shadowElevation = 6.dp,
         modifier = modifier
             .size(SCROLL_TO_BOTTOM_BTN_SIZE.dp)
-            .clickable(onClick = onClick)
+            .clickable {
+                if (showScrollIcon) onScrollClick()
+                else Toast.makeText(context, R.string.common_coming_soon, Toast.LENGTH_SHORT).show()
+            }
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = FeatherIcons.ArrowDown,
-                contentDescription = stringResource(R.string.common_scroll_to_bottom),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
+            androidx.compose.animation.AnimatedContent(
+                targetState = showScrollIcon,
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.5f)) togetherWith
+                        (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.5f))
+                },
+                label = "fast-scroll-icon"
+            ) { arrow ->
+                if (arrow) {
+                    Icon(
+                        imageVector = FeatherIcons.ArrowDown,
+                        contentDescription = stringResource(R.string.common_scroll_to_bottom),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_fast_scroll_file),
+                        contentDescription = stringResource(R.string.chat_files_shortcut),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -6882,6 +6925,16 @@ internal fun formatBytes(bytes: Long): String {
 ----- FILE: app/src/main/java/com/aicode/feature/agent/presentation/component/ChatDrawer.kt -----
 package com.aicode.feature.agent.presentation.component
 
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -6965,6 +7018,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
@@ -7011,6 +7065,20 @@ import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import com.aicode.feature.workspace.domain.model.Workspace
+import compose.icons.feathericons.Archive
+import compose.icons.feathericons.Check
+import compose.icons.feathericons.Code
+import compose.icons.feathericons.Edit
+import compose.icons.feathericons.GitBranch
+import compose.icons.feathericons.Grid
 
 /**
  * 侧边栏内容：顶部 Tab 切换「会话」/「文件」，底部「设置」入口卡片。
@@ -7018,6 +7086,15 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun ChatDrawerContent(
+    workspaces: List<Workspace>,
+    currentWorkspaceName: String?,
+    onSelectWorkspace: (String) -> Unit,
+    onProjectMenuOpened: () -> Unit,
+    hasRunningSessions: () -> Boolean,
+    onOpenProjects: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onOpenGit: () -> Unit,
+    onNewChat: () -> Unit,
     sessions: List<ChatSession>,
     currentSessionId: String?,
     agentStates: Map<String, AgentUIState>,
@@ -7087,32 +7164,53 @@ fun ChatDrawerContent(
         }
     }
 
-    val imeInset = rememberImeBottomInset()
+    val edgeColor = MaterialTheme.colorScheme.outlineVariant
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(settingsPageBackground())
+            .drawWithContent {
+                drawContent()
+                val s = 1.dp.toPx()
+                val r = 28.dp.toPx()
+                val x = size.width - s / 2
+                val edge = Path().apply {
+                    moveTo(x - r, s / 2)
+                    quadraticBezierTo(x, s / 2, x, r)
+                    lineTo(x, size.height - r)
+                    quadraticBezierTo(x, size.height - s / 2, x - r, size.height - s / 2)
+                }
+                drawPath(edge, edgeColor, style = Stroke(s))
+            }
             .windowInsetsPadding(
                 WindowInsets.systemBars.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom
                 )
             )
-            .padding(horizontal = Spacing.lg)
-            .padding(bottom = imeInset + Spacing.xl),
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         // 顶部 Tab 切换
-        SegmentedTabs(
-            selected = selectedTab,
-            labels = listOf(
-                stringResource(R.string.subagent_tab_sessions),
-                stringResource(R.string.drawer_tab_files)
+        Text(
+            text = "AiCode",
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontFamily = AppFonts.Display,
+                letterSpacing = 1.sp
             ),
-            onSelect = { selectedTab = it }
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md)
         )
+        Column {
+            DrawerRow(FeatherIcons.Archive, stringResource(R.string.projects_title), onOpenProjects)
+            DrawerRow(FeatherIcons.Grid, stringResource(R.string.drawer_connectors)) {}
+            DrawerRow(FeatherIcons.Code, stringResource(R.string.drawer_editor), onOpenEditor)
+            DrawerRow(FeatherIcons.GitBranch, stringResource(R.string.git_title), onOpenGit)
+        }
+        Spacer(Modifier.height(Spacing.sm))
 
-        // 聊天记录搜索框放在 Tab 栏正下方，仅「会话」Tab 可见。
-        if (selectedTab == 0 && isSelectionMode) {
+        if (isSelectionMode) {
             Surface(
                 color = MaterialTheme.semanticColors.cardSurface,
                 shape = RoundedCornerShape(Radius.mdLarge),
@@ -7141,7 +7239,7 @@ fun ChatDrawerContent(
                     Spacer(Modifier.width(Spacing.xs))
                     Text(
                         text = stringResource(R.string.chat_sessions_selected_count, selectedSessionIds.size),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = AppFonts.Interface),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
@@ -7178,68 +7276,53 @@ fun ChatDrawerContent(
                     }
                 }
             }
-        } else if (selectedTab == 0) {
-            ChatSearchField(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                onClear = onClearSearch
+        } else {
+            ProjectHeader(
+                workspaces = workspaces,
+                currentName = currentWorkspaceName,
+                onOpen = onProjectMenuOpened,
+                hasRunningSessions = hasRunningSessions,
+                onSelect = onSelectWorkspace
             )
         }
 
         Box(modifier = Modifier.weight(1f)) {
-            when (selectedTab) {
-                0 -> SessionListTab(
-                    sessions = sessions,
-                    currentSessionId = currentSessionId,
-                    agentStates = agentStates,
-                    awaitingPermissionSessionIds = awaitingPermissionSessionIds,
-                    subSessionsByParent = subSessionsByParent,
-                    listState = listState,
-                    searchQuery = searchQuery,
-                    searchState = searchState,
-                    selectionMode = isSelectionMode,
-                    selectedSessionIds = selectedSessionIds,
-                    onToggleSelectSession = { s ->
-                        if (s.id in selectedSessionIds) {
-                            selectedSessionIds.remove(s.id)
-                        } else {
-                            selectedSessionIds.add(s.id)
-                        }
-                    },
-                    onSelect = onSelect,
-                    onLongClick = { menuSession = it },
-                    onOpenSearchHit = onOpenSearchHit
-                )
-                1 -> FileBrowserTab(
-                    state = browseState,
-                    expandedPaths = expandedPaths,
-                    expandingPath = expandingPath,
-                    fileOpPaths = fileOpPaths,
-                    clipboard = clipboard,
-                    onToggleExpand = onToggleExpand,
-                    onOpenFile = onOpenFile,
-                    onRefresh = onRefreshBrowse,
-                    onCreateFile = onCreateFile,
-                    onCreateFolder = onCreateFolder,
-                    onRenameEntry = onRenameEntry,
-                    onDeleteEntry = onDeleteEntry,
-                    onCopyEntry = onCopyEntry,
-                    onCutEntry = onCutEntry,
-                    onPasteEntry = onPasteEntry,
-                    onClearClipboard = onClearClipboard,
-                    onImportFiles = onImportFiles,
-                    onImportFolder = onImportFolder,
-                    onCopyPath = onCopyPath
-                )
-            }
+            SessionListContent(
+                sessions = sessions,
+                currentSessionId = currentSessionId,
+                agentStates = agentStates,
+                awaitingPermissionSessionIds = awaitingPermissionSessionIds,
+                subSessionsByParent = subSessionsByParent,
+                listState = listState,
+                selectionMode = isSelectionMode,
+                selectedSessionIds = selectedSessionIds,
+                onToggleSelectSession = { s ->
+                    if (s.id in selectedSessionIds) selectedSessionIds.remove(s.id)
+                    else selectedSessionIds.add(s.id)
+                },
+                onSelect = onSelect,
+                onLongClick = { menuSession = it }
+            )
         }
 
-        SettingsGroup {
-            SettingsRow(
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            RoundButton(
                 icon = FeatherIcons.Settings,
-                title = stringResource(R.string.chat_settings),
+                label = stringResource(R.string.chat_settings),
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                content = MaterialTheme.colorScheme.onSurface,
                 onClick = onNavigateToSettings,
                 modifier = Modifier.onboardingTarget(OnboardingStep.ENTER_SETTINGS)
+            )
+            RoundButton(
+                icon = FeatherIcons.Edit,
+                label = stringResource(R.string.chat_new_session_btn),
+                container = MaterialTheme.colorScheme.primary,
+                content = MaterialTheme.colorScheme.onPrimary,
+                onClick = onNewChat
             )
         }
     }
@@ -7435,7 +7518,7 @@ private fun SessionListContent(
         ) {
             Text(
                 stringResource(R.string.chat_no_sessions_hint),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.md)
             )
@@ -7464,20 +7547,12 @@ private fun SessionListContent(
         // 每个分组占一个 item、组内 forEach 全量渲染会让 LazyColumn 失去惰性：
         // 「最近 30 天」这种分组有上百个会话时，一个 item 就要组合上百行。分组头与会话各自成 item。
         groups.forEach { group ->
-            item(key = "group-${group.groupKey}", contentType = "group-header") {
-                SettingsGroupHeader(
-                    text = sessionGroupLabel(group.groupKey, group.sessions.first())
-                )
-            }
             itemsIndexed(
                 items = group.sessions,
                 key = { _, session -> session.id },
                 contentType = { _, _ -> "session" }
             ) { index, session ->
                 Column {
-                    if (index > 0) {
-                        if (group.groupKey == "pinned") Spacer(Modifier.height(Spacing.sm)) else SettingsDivider()
-                    }
                     val state = agentStates[session.id]
                     val isExecuting = state is AgentUIState.Loading || state is AgentUIState.Streaming
                     val subSessions = subSessionsByParent[session.id].orEmpty()
@@ -7612,7 +7687,7 @@ private fun ChatSearchResults(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = stringResource(R.string.chat_search_no_result),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.md)
                 )
@@ -7649,7 +7724,7 @@ private fun ChatSearchResultRow(
     ) {
         Text(
             text = hit.sessionTitle,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -7664,7 +7739,7 @@ private fun ChatSearchResultRow(
                     fontWeight = FontWeight.SemiBold
                 )
             ),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -7702,7 +7777,7 @@ private fun SubAgentExpandToggle(
     ) {
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Numeric),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         ExpandableChevronIcon(
@@ -7745,7 +7820,7 @@ private fun SessionActionSheet(
         ) {
             Text(
                 text = SessionUseCase.displayTitle(session.title),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontFamily = AppFonts.Serif),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -7825,7 +7900,7 @@ private fun SheetActionRow(
             Spacer(Modifier.width(Spacing.lg))
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = AppFonts.Interface),
                 color = tint
             )
         }
@@ -7883,6 +7958,171 @@ private fun sessionGroupLabel(groupKey: String, anchorSession: ChatSession): Str
     ).format(Date(anchorSession.updatedAt))
 }
 
+@Composable
+private fun DrawerRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.mdLarge))
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.width(Spacing.xl))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontFamily = AppFonts.Interface),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun RoundButton(
+    icon: ImageVector,
+    label: String,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(onClick = onClick, shape = CircleShape, color = container, modifier = modifier.size(48.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(22.dp), content)
+        }
+    }
+}
+
+/** Selected project name plus the folder button that opens the project popup. */
+@Composable
+private fun ProjectHeader(
+    workspaces: List<Workspace>,
+    currentName: String?,
+    onOpen: () -> Unit,
+    hasRunningSessions: () -> Boolean,
+    onSelect: (String) -> Unit
+) {
+    val menu = remember { MutableTransitionState(false) }
+    var pending by remember { mutableStateOf<String?>(null) }
+    val below = with(LocalDensity.current) { 44.dp.roundToPx() }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = currentName ?: stringResource(R.string.projects_title),
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = AppFonts.Serif),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Box {
+            IconButton(onClick = { onOpen(); menu.targetState = true }) {
+                Icon(
+                    FeatherIcons.Folder,
+                    stringResource(R.string.projects_title),
+                    Modifier.size(20.dp),
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (menu.currentState || menu.targetState) {
+                Popup(
+                    alignment = Alignment.TopEnd,
+                    offset = IntOffset(0, below),
+                    onDismissRequest = { menu.targetState = false },
+                    properties = PopupProperties(focusable = true)
+                ) {
+                    val corner = TransformOrigin(1f, 0f)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visibleState = menu,
+                        enter = fadeIn(tween(150)) +
+                            scaleIn(tween(220, easing = FastOutSlowInEasing), 0.7f, corner),
+                        exit = fadeOut(tween(120)) + scaleOut(tween(120), 0.85f, corner)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .widthIn(min = 168.dp, max = 264.dp)
+                                .width(IntrinsicSize.Max)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .heightIn(max = 320.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(6.dp)
+                            ) {
+                                workspaces.forEach { ws ->
+                                    val selected = ws.name == currentName
+                                    val tint = when {
+                                        !ws.available -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        selected -> MaterialTheme.semanticColors.info
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(Radius.xxl))
+                                            .background(
+                                                if (selected) MaterialTheme.semanticColors.info.copy(alpha = 0.12f)
+                                                else Color.Transparent
+                                            )
+                                            .clickable(enabled = ws.available) {
+                                                menu.targetState = false
+                                                if (!selected) {
+                                                    if (hasRunningSessions()) pending = ws.name else onSelect(ws.name)
+                                                }
+                                            }
+                                            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(FeatherIcons.Folder, null, Modifier.size(20.dp), tint)
+                                        Spacer(Modifier.width(Spacing.md))
+                                        Text(
+                                            ws.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Interface),
+                                            color = tint,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(Spacing.xl))
+                                        Box(Modifier.size(18.dp)) {
+                                            if (selected) Icon(FeatherIcons.Check, null, Modifier.size(18.dp), tint)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pending?.let { name ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.workspace_switch)) },
+            text = { Text(stringResource(R.string.workspace_switch_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { pending = null; onSelect(name) }) {
+                    Text(stringResource(R.string.workspace_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
+}
+
 ----- END FILE: app/src/main/java/com/aicode/feature/agent/presentation/component/ChatDrawer.kt -----
 
 ----- FILE: app/src/main/java/com/aicode/feature/agent/presentation/component/ChatHeaderComponents.kt -----
@@ -7933,7 +8173,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.chatChromeColor
@@ -8025,7 +8267,7 @@ internal fun ChatHeader(
                 }
                 Text(
                     text = sessionTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = AppFonts.Serif),
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = titleColor,
                     maxLines = 1,
@@ -8120,7 +8362,7 @@ private fun ConnectionIndicator(
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Interface),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -8134,7 +8376,7 @@ private fun TokenStats(inputTokens: Int, outputTokens: Int) {
     val outStr = formatTokenCount(outputTokens.toLong())
     Text(
         text = "↑$inStr ↓$outStr",
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Mono),
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
@@ -8192,13 +8434,17 @@ internal fun WelcomeState(bottomReserve: Dp, modifier: Modifier = Modifier) {
         ) {
             Text(
                 text = stringResource(R.string.chat_placeholder),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = AppFonts.Display,
+                    fontSize = 30.sp,
+                    letterSpacing = 0.5.sp
+                ),
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(Modifier.height(Spacing.sm))
             Text(
                 text = stringResource(R.string.chat_input_hint),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -8364,6 +8610,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.LocalImageViewer
@@ -8435,7 +8682,7 @@ internal fun QueuedRequestPanel(
             ) {
                 Text(
                     text = stringResource(R.string.chat_queue_title, queuedRequests.size),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = AppFonts.Interface),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.weight(1f))
@@ -8514,14 +8761,14 @@ internal fun QueuedRequestPanel(
                             Spacer(Modifier.width(Spacing.sm))
                             Text(
                                 text = "${index + 1}",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = AppFonts.Numeric),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.width(Spacing.sm))
                             Text(
                                 text = req.request,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
@@ -8707,14 +8954,14 @@ private fun FileAttachmentPreview(attachment: PendingUploadAttachment) {
         Spacer(Modifier.height(4.dp))
         Text(
             text = attachment.fileName,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Sans),
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = formatBytes(attachment.sizeBytes),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Mono),
             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -8744,7 +8991,7 @@ internal fun UploadingBanner(count: Int) {
             Spacer(Modifier.width(Spacing.sm))
             Text(
                 text = stringResource(R.string.chat_attachment_uploading, count),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Interface),
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
@@ -8835,6 +9082,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -8844,6 +9093,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -8856,6 +9106,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Brand
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
@@ -8913,7 +9164,7 @@ private val INPUT_FIELD_VERTICAL_PADDING = 10.dp
 /** Floating box geometry: inner inset, button slots and outer margins. */
 private val INPUT_BAR_INSET = 6.dp
 /** Idle (keyboard hidden) gap between the bar and the screen edge with gesture navigation. */
-private val INPUT_BAR_IDLE_GAP = 14.dp
+private val INPUT_BAR_IDLE_GAP = 28.dp
 private val INPUT_BAR_SLOT = 44.dp
 private val INPUT_BAR_TOGGLE_SLOT = 40.dp
 private val INPUT_BAR_MARGIN_COLLAPSED = 10.dp
@@ -8969,6 +9220,8 @@ internal fun ChatInputBar(
     forceCollapseDashboard: Boolean = false,
     /** 消息列表正在滚动时内容区淡出到 40%，停止滚动恢复；用于长列表阅读时降低底部干扰（同 git 页 tab 栏）。 */
     isScrolling: Boolean = false,
+    /** Reports the top edge of the visible input bar in window coordinates (px). */
+    onBarTopInWindowPx: (Int) -> Unit = {},
     forceOpenModelSheet: Boolean = false,
     forceExpanded: Boolean = false,
     onSelectModelInOnboarding: (() -> Unit)? = null,
@@ -9000,7 +9253,7 @@ internal fun ChatInputBar(
     val textMeasurer = rememberTextMeasurer()
     val inputDensity = LocalDensity.current
     var inputFieldWidthPx by remember { mutableStateOf(0) }
-    val inputTextStyle = MaterialTheme.typography.bodyLarge
+    val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = AppFonts.Sans)
     val inputOverflows = remember(value, inputFieldWidthPx, inputDensity, inputTextStyle) {
         val horizontalPaddingPx = with(inputDensity) { INPUT_FIELD_CONTENT_PADDING.toPx() }
         val contentWidthPx = inputFieldWidthPx - (horizontalPaddingPx * 2).toInt()
@@ -9098,14 +9351,16 @@ internal fun ChatInputBar(
                             ) {
                                 Text(
                                     "/${command.name}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = AppFonts.Mono,
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(Modifier.width(Spacing.sm))
                                 Text(
                                     command.description,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1,
@@ -9115,7 +9370,7 @@ internal fun ChatInputBar(
                                     Spacer(Modifier.width(Spacing.sm))
                                     Text(
                                         stringResource(R.string.settings_skills),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
@@ -9192,17 +9447,23 @@ internal fun ChatInputBar(
             val keyboardLift = ((imeInset - navInset) / 48.dp).coerceIn(0f, 1f)
             // tappableElement is non-zero only with 3-button navigation: keep the bar above the buttons there.
             val threeButtonNav = WindowInsets.tappableElement.getBottom(inputDensity) > 0
-            val idleDrop = if (!threeButtonNav) {
-                (navInset + INPUT_BAR_INSET - INPUT_BAR_IDLE_GAP).coerceAtLeast(0.dp)
-            } else 4.dp
-            val bottomGap = imeInset + INPUT_BAR_INSET - idleDrop * (1f - keyboardLift)
+            // Closed gap is measured from the screen edge directly so it still works when
+            // navigationBars reports 0 (full-screen gesture navigation).
+            val idleBottomGap = if (threeButtonNav) {
+                navInset + Spacing.xs
+            } else {
+                INPUT_BAR_IDLE_GAP
+            }
+            val openBottomGap = imeInset + INPUT_BAR_INSET
+            val bottomGap = idleBottomGap + (openBottomGap - idleBottomGap) * keyboardLift
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { barWidthPx = it.width }
                     .padding(horizontal = lerp(INPUT_BAR_MARGIN_COLLAPSED, INPUT_BAR_MARGIN_EXPANDED, expand))
-                    .padding(bottom = bottomGap),
+                    .padding(bottom = bottomGap)
+                    .onGloballyPositioned { onBarTopInWindowPx(it.positionInWindow().y.toInt()) },
                 shape = RoundedCornerShape(lerp(28.dp, Radius.xxl, expand)),
                 color = if (isChatDark()) Color(0xFF20201F) else chatChromeColor(),
                 border = BorderStroke(1.dp, if (isChatDark()) Color(0xFF313131) else chatFloatingBorderColor()),
@@ -9265,7 +9526,7 @@ internal fun ChatInputBar(
                                     if (inputFieldValue.text.isEmpty()) {
                                         Text(
                                             stringResource(if (isBusy) R.string.chat_queue_hint else R.string.chat_input_placeholder),
-                                            style = inputTextStyle,
+                                            style = inputTextStyle.copy(fontStyle = FontStyle.Italic),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -9433,7 +9694,7 @@ private fun FullScreenInputDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.chat_input_fullscreen_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = AppFonts.Serif),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f)
                     )
@@ -9453,10 +9714,12 @@ private fun FullScreenInputDialog(
                         .fillMaxWidth()
                         .weight(1f)
                         .focusRequester(focusRequester),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = AppFonts.Sans),
                     placeholder = {
                         Text(
                             placeholder,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontStyle = FontStyle.Italic
                         )
                     },
                     colors = TextFieldDefaults.colors(
@@ -9672,9 +9935,11 @@ internal fun ToolPermissionPanel(
                     ) {
                         Text(
                             text = request.title,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = AppFonts.Serif,
+                                fontWeight = FontWeight.SemiBold
+                            ),
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -9685,7 +9950,7 @@ internal fun ToolPermissionPanel(
                         ) {
                             Text(
                                 text = request.toolName,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Mono),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -9695,7 +9960,7 @@ internal fun ToolPermissionPanel(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.chat_perm_session_label, sessionTitle),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -9742,7 +10007,7 @@ internal fun ToolPermissionPanel(
                                 Spacer(Modifier.width(Spacing.xs))
                                 Text(
                                     text = stringResource(R.string.chat_perm_review_note, request.reviewNote.orEmpty()),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -9768,7 +10033,7 @@ internal fun ToolPermissionPanel(
                             ) {
                                 Text(
                                     text = request.summary,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 if (request.details.isNotBlank()) {
@@ -9776,7 +10041,7 @@ internal fun ToolPermissionPanel(
                                     Text(
                                         text = request.details,
                                         style = MaterialTheme.typography.bodySmall.copy(
-                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                            fontFamily = AppFonts.MonoCode
                                         ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -9794,7 +10059,7 @@ internal fun ToolPermissionPanel(
                     Spacer(Modifier.height(Spacing.xs))
                     Text(
                         text = rememberLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
@@ -9875,7 +10140,7 @@ private fun ErrorBubble(message: String) {
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
                     text = stringResource(R.string.chat_error_title),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = AppFonts.Interface),
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -9915,7 +10180,7 @@ private fun ErrorBubble(message: String) {
                         ) {
                             Text(
                                 text = message,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -9966,7 +10231,10 @@ internal fun PlanApprovalPanel(
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
                     text = stringResource(R.string.chat_plan_completed),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = AppFonts.Serif,
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -9993,7 +10261,7 @@ internal fun PlanApprovalPanel(
                             ) {
                                 Text(
                                     text = state.reason,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -10003,7 +10271,7 @@ internal fun PlanApprovalPanel(
                     Spacer(Modifier.height(Spacing.md))
                     Text(
                         text = stringResource(R.string.chat_plan_approval_hint),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(Spacing.sm))
@@ -10073,6 +10341,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Spacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -10165,7 +10434,7 @@ internal fun ChatMetaText(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Mono),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -10230,7 +10499,7 @@ internal fun ChatCodeCard(
                 Text(
                     text = title.orEmpty(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = AppFonts.Mono
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -10248,7 +10517,7 @@ internal fun ChatCodeCard(
             ChatHairline()
             Text(
                 text = footer,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
             )
@@ -10334,7 +10603,7 @@ internal fun ChatCopyAction(
         )
         Text(
             text = if (copied) stringResource(R.string.chat_copied) else label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -10565,6 +10834,12 @@ internal fun ModelSheet(
 ----- FILE: app/src/main/java/com/aicode/feature/agent/presentation/component/ChatSessionPicker.kt -----
 package com.aicode.feature.agent.presentation.component
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.sp
+import com.aicode.core.theme.AppFonts
+import com.aicode.core.theme.Radius
+import compose.icons.feathericons.Check
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10624,13 +10899,17 @@ fun ChatSessionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (pinned) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .clip(RoundedCornerShape(Radius.lg))
+            .background(
+                if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                else Color.Transparent
+            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = Spacing.lg, vertical = 9.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selectionMode) {
@@ -10671,14 +10950,17 @@ fun ChatSessionRow(
         }
         Text(
             text = SessionUseCase.displayTitle(session.title),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontFamily = AppFonts.Sans),
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         trailing?.invoke()
+        if (selected) {
+            Spacer(Modifier.width(Spacing.sm))
+            Icon(FeatherIcons.Check, null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
@@ -11661,6 +11943,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.semanticColors
 import com.mikepenz.markdown.compose.LazyMarkdownSuccess
 import com.mikepenz.markdown.compose.LocalMarkdownColors
@@ -11694,7 +11977,7 @@ import kotlinx.coroutines.withContext
 
 // 代码块与行内代码共用字体。系统等宽（FontFamily.Monospace）缺下标字形且不回落，
 // 内置 JetBrains Mono NL 经资源加载可走系统 fallback，能显示 ₀-₉ 等下标/上标字符。
-private val CodeFontFamily = FontFamily(Font(R.font.jetbrains_mono_nl))
+private val CodeFontFamily = AppFonts.MonoCode
 
 /** 流式解析节流的基准增量（字符）：与文本长度成正比放大（每 256 字 +1）。
  *  打字机快照约 24ms 一帧，低速吐字时一批只差几个字（视觉仍逐字）；高速追赶时一批最多
@@ -11789,22 +12072,25 @@ internal fun MarkdownContent(
 
     val typography = MaterialTheme.typography
     // compact：正文、列表用 bodySmall，标题降一档，用于思考气泡等次要文本区域
-    val body = if (compact) typography.bodySmall else typography.bodyMedium
+    // 助手正文用衬线体，思考和紧凑区块用无衬线体，形成编辑排版层次。
+    val proseFont = if (compact) AppFonts.Sans else AppFonts.Serif
+    val headingFont = if (compact) AppFonts.Interface else AppFonts.Serif
+    val body = (if (compact) typography.bodySmall else typography.bodyMedium).copy(fontFamily = proseFont)
     val bodyLineHeight = if (compact) 18.sp else 20.sp
     val codeSize = if (compact) 12.sp else 13.sp
     val mdTypography = markdownTypography(
-        h1 = (if (compact) typography.titleMedium else typography.headlineSmall).copy(fontWeight = FontWeight.Bold, color = color),
-        h2 = (if (compact) typography.titleSmall else typography.titleLarge).copy(fontWeight = FontWeight.Bold, color = color),
-        h3 = (if (compact) typography.bodyLarge else typography.titleMedium).copy(fontWeight = FontWeight.SemiBold, color = color),
-        h4 = (if (compact) typography.bodyMedium else typography.titleSmall).copy(fontWeight = FontWeight.SemiBold, color = color),
-        h5 = (if (compact) typography.bodySmall else typography.bodyLarge).copy(fontWeight = FontWeight.Medium, color = color),
-        h6 = (if (compact) typography.bodySmall else typography.bodyMedium).copy(fontWeight = FontWeight.Medium, color = color),
+        h1 = (if (compact) typography.titleMedium else typography.headlineSmall).copy(fontFamily = headingFont, fontWeight = FontWeight.Bold, color = color),
+        h2 = (if (compact) typography.titleSmall else typography.titleLarge).copy(fontFamily = headingFont, fontWeight = FontWeight.Bold, color = color),
+        h3 = (if (compact) typography.bodyLarge else typography.titleMedium).copy(fontFamily = headingFont, fontWeight = FontWeight.SemiBold, color = color),
+        h4 = (if (compact) typography.bodyMedium else typography.titleSmall).copy(fontFamily = headingFont, fontWeight = FontWeight.SemiBold, color = color),
+        h5 = (if (compact) typography.bodySmall else typography.bodyLarge).copy(fontFamily = AppFonts.Interface, fontWeight = FontWeight.Medium, color = color),
+        h6 = (if (compact) typography.bodySmall else typography.bodyMedium).copy(fontFamily = AppFonts.Interface, fontWeight = FontWeight.Medium, color = color),
         paragraph = body.copy(color = color, lineHeight = bodyLineHeight),
         code = TextStyle(fontFamily = CodeFontFamily, fontSize = codeSize, color = MaterialTheme.colorScheme.onSurface),
         inlineCode = TextStyle(fontFamily = CodeFontFamily, color = MaterialTheme.colorScheme.onSurface),
         ordered = body.copy(color = color, lineHeight = bodyLineHeight),
         bullet = body.copy(color = color, lineHeight = bodyLineHeight),
-        table = typography.bodySmall.copy(color = color),
+        table = typography.bodySmall.copy(color = color, fontFamily = AppFonts.Interface),
     )
 
     val mdPadding = markdownPadding(
@@ -12103,7 +12389,7 @@ private fun PlainMarkdownText(
     Text(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.bodyMedium.copy(color = color, lineHeight = 20.sp)
+        style = MaterialTheme.typography.bodyMedium.copy(color = color, lineHeight = 20.sp, fontFamily = AppFonts.Sans)
     )
 }
 
@@ -13224,6 +13510,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Brand
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
@@ -13525,7 +13812,10 @@ internal fun AgentMessageItem(
                                         Text(
                                             text = message.content,
                                             color = chatUserBubbleTextColor(),
-                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                lineHeight = 20.sp,
+                                                fontFamily = AppFonts.Sans
+                                            ),
                                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
                                         )
                                     }
@@ -13709,7 +13999,7 @@ internal fun TurnCollapseHeader(
                 stringResource(R.string.chat_turn_completed, durationMs?.let { formatTaskDuration(it) } ?: "")
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = AppFonts.Interface),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -13908,7 +14198,7 @@ private fun CompactionFailureCard(message: AgentUIMessage) {
                     Text(
                         text = reason,
                         color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Mono)
                     )
                 }
             }
@@ -15751,7 +16041,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
+import com.aicode.core.theme.AppFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -15920,7 +16210,7 @@ internal fun ToolMessageBody(
                     Spacer(Modifier.width(Spacing.xs))
                     // 路径段（可省略）+ 文件名段（永远完整，优先级最高）：等宽字，与代码卡头部一致
                     val monoLabel = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = AppFonts.Mono
                     )
                     val pathDir = filePath.substringBeforeLast('/')
                     if (pathDir.isNotEmpty()) {
@@ -15954,7 +16244,7 @@ internal fun ToolMessageBody(
                             text = argHint,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = AppFonts.Mono
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -16483,7 +16773,7 @@ internal fun ToolSection(label: String, content: String, live: Boolean = false) 
                     text = if (live) displayedContent else renderContent,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = AppFonts.Mono
                     )
                 )
             }
@@ -16536,7 +16826,7 @@ internal fun DiffView(diff: String, startLine: Int) {
     val visibleLines = if (collapsible && !expanded) lines.take(DIFF_COLLAPSE_THRESHOLD) else lines
 
     val mono = MaterialTheme.typography.bodySmall.copy(
-        fontFamily = FontFamily.Monospace
+        fontFamily = AppFonts.Mono
     )
     val removeCount = lines.count { it.startsWith("-") }
     val addCount = lines.count { it.startsWith("+") }
@@ -16823,7 +17113,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
+import com.aicode.core.theme.AppFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -17007,7 +17297,7 @@ private fun WebSearchResultItem(index: Int, item: ParsedWebSearchItem) {
                 Text(
                     text = index.toString().padStart(2, '0'),
                     color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = AppFonts.Mono),
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.width(Spacing.sm))
@@ -17034,7 +17324,7 @@ private fun WebSearchResultItem(index: Int, item: ParsedWebSearchItem) {
                     Text(
                         text = item.url.toDisplayUrl(),
                         color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Mono),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -17358,7 +17648,7 @@ private val AppTypography = Typography().run {
 @Composable
 fun AIEditorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    preset: AppThemePreset = AppThemePreset.COFFEE,
+    preset: AppThemePreset = AppThemePreset.CHARCOAL,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -18662,6 +18952,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aicode.core.theme.Radius
@@ -18678,7 +18969,8 @@ fun SegmentedTabs(
     selected: Int,
     labels: List<String>,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontFamily: FontFamily = FontFamily.Default
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val trackColor = MaterialTheme.semanticColors.mutedSurface
@@ -18728,7 +19020,7 @@ fun SegmentedTabs(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = fontFamily),
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isSelected) MaterialTheme.colorScheme.onSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -25636,6 +25928,10 @@ private fun WorkspaceRow(
     <string name="chat_menu_files">Files</string>
     <string name="chat_menu_project">Project</string>
     <string name="theme_preset_charcoal">Charcoal</string>
+    <string name="drawer_connectors">Connectors</string>
+    <string name="drawer_editor">Editor</string>
+    <string name="common_coming_soon">Coming soon</string>
+    <string name="chat_files_shortcut">Files</string>
 </resources>
 ----- END FILE: app/src/main/res/values/strings.xml -----
 
