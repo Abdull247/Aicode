@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.semanticColors
 import com.mikepenz.markdown.compose.LazyMarkdownSuccess
 import com.mikepenz.markdown.compose.LocalMarkdownColors
@@ -65,7 +66,7 @@ import kotlinx.coroutines.withContext
 
 // 代码块与行内代码共用字体。系统等宽（FontFamily.Monospace）缺下标字形且不回落，
 // 内置 JetBrains Mono NL 经资源加载可走系统 fallback，能显示 ₀-₉ 等下标/上标字符。
-private val CodeFontFamily = FontFamily(Font(R.font.jetbrains_mono_nl))
+private val CodeFontFamily = AppFonts.MonoCode
 
 /** 流式解析节流的基准增量（字符）：与文本长度成正比放大（每 256 字 +1）。
  *  打字机快照约 24ms 一帧，低速吐字时一批只差几个字（视觉仍逐字）；高速追赶时一批最多
@@ -160,22 +161,25 @@ internal fun MarkdownContent(
 
     val typography = MaterialTheme.typography
     // compact：正文、列表用 bodySmall，标题降一档，用于思考气泡等次要文本区域
-    val body = if (compact) typography.bodySmall else typography.bodyMedium
+    // 助手正文用衬线体，思考和紧凑区块用无衬线体，形成编辑排版层次。
+    val proseFont = if (compact) AppFonts.Sans else AppFonts.Serif
+    val headingFont = if (compact) AppFonts.Interface else AppFonts.Serif
+    val body = (if (compact) typography.bodySmall else typography.bodyMedium).copy(fontFamily = proseFont)
     val bodyLineHeight = if (compact) 18.sp else 20.sp
     val codeSize = if (compact) 12.sp else 13.sp
     val mdTypography = markdownTypography(
-        h1 = (if (compact) typography.titleMedium else typography.headlineSmall).copy(fontWeight = FontWeight.Bold, color = color),
-        h2 = (if (compact) typography.titleSmall else typography.titleLarge).copy(fontWeight = FontWeight.Bold, color = color),
-        h3 = (if (compact) typography.bodyLarge else typography.titleMedium).copy(fontWeight = FontWeight.SemiBold, color = color),
-        h4 = (if (compact) typography.bodyMedium else typography.titleSmall).copy(fontWeight = FontWeight.SemiBold, color = color),
-        h5 = (if (compact) typography.bodySmall else typography.bodyLarge).copy(fontWeight = FontWeight.Medium, color = color),
-        h6 = (if (compact) typography.bodySmall else typography.bodyMedium).copy(fontWeight = FontWeight.Medium, color = color),
+        h1 = (if (compact) typography.titleMedium else typography.headlineSmall).copy(fontFamily = headingFont, fontWeight = FontWeight.Bold, color = color),
+        h2 = (if (compact) typography.titleSmall else typography.titleLarge).copy(fontFamily = headingFont, fontWeight = FontWeight.Bold, color = color),
+        h3 = (if (compact) typography.bodyLarge else typography.titleMedium).copy(fontFamily = headingFont, fontWeight = FontWeight.SemiBold, color = color),
+        h4 = (if (compact) typography.bodyMedium else typography.titleSmall).copy(fontFamily = headingFont, fontWeight = FontWeight.SemiBold, color = color),
+        h5 = (if (compact) typography.bodySmall else typography.bodyLarge).copy(fontFamily = AppFonts.Interface, fontWeight = FontWeight.Medium, color = color),
+        h6 = (if (compact) typography.bodySmall else typography.bodyMedium).copy(fontFamily = AppFonts.Interface, fontWeight = FontWeight.Medium, color = color),
         paragraph = body.copy(color = color, lineHeight = bodyLineHeight),
         code = TextStyle(fontFamily = CodeFontFamily, fontSize = codeSize, color = MaterialTheme.colorScheme.onSurface),
         inlineCode = TextStyle(fontFamily = CodeFontFamily, color = MaterialTheme.colorScheme.onSurface),
         ordered = body.copy(color = color, lineHeight = bodyLineHeight),
         bullet = body.copy(color = color, lineHeight = bodyLineHeight),
-        table = typography.bodySmall.copy(color = color),
+        table = typography.bodySmall.copy(color = color, fontFamily = AppFonts.Interface),
     )
 
     val mdPadding = markdownPadding(
@@ -474,6 +478,6 @@ private fun PlainMarkdownText(
     Text(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.bodyMedium.copy(color = color, lineHeight = 20.sp)
+        style = MaterialTheme.typography.bodyMedium.copy(color = color, lineHeight = 20.sp, fontFamily = AppFonts.Sans)
     )
 }

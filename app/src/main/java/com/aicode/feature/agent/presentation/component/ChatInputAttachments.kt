@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.ui.LocalImageViewer
@@ -133,7 +134,7 @@ internal fun QueuedRequestPanel(
             ) {
                 Text(
                     text = stringResource(R.string.chat_queue_title, queuedRequests.size),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = AppFonts.Interface),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.weight(1f))
@@ -212,14 +213,14 @@ internal fun QueuedRequestPanel(
                             Spacer(Modifier.width(Spacing.sm))
                             Text(
                                 text = "${index + 1}",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = AppFonts.Numeric),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.width(Spacing.sm))
                             Text(
                                 text = req.request,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
@@ -405,14 +406,14 @@ private fun FileAttachmentPreview(attachment: PendingUploadAttachment) {
         Spacer(Modifier.height(4.dp))
         Text(
             text = attachment.fileName,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Sans),
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = formatBytes(attachment.sizeBytes),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Mono),
             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -442,7 +443,7 @@ internal fun UploadingBanner(count: Int) {
             Spacer(Modifier.width(Spacing.sm))
             Text(
                 text = stringResource(R.string.chat_attachment_uploading, count),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Interface),
                 color = MaterialTheme.colorScheme.onSurface
             )
         }

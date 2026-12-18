@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import com.aicode.core.theme.AppFonts
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -221,12 +222,12 @@ private fun MenuRow(
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(Spacing.lg))
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = tint, maxLines = 1)
+        Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = AppFonts.Sans), color = tint, maxLines = 1)
         Spacer(Modifier.width(Spacing.sm))
         Text(
             text = detail.orEmpty(),
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

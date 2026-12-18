@@ -75,6 +75,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -675,6 +676,9 @@ fun AIChatPanel(
     // 横幅/面板/输入框任何形态下最后一条消息都停在悬浮层上方不被遮挡。
     val inputBarBottomReserveDp = 156.dp
     var floatingLayerHeightPx by remember { mutableStateOf(0) }
+    // Top of the visible input bar in window coordinates: the floating layer also contains
+    // the gradient mask, so its total height is taller than the bar itself.
+    var inputBarTopInWindowPx by remember { mutableStateOf(0) }
     val inputBarReservePx = with(LocalDensity.current) {
         (if (floatingLayerHeightPx > 0) floatingLayerHeightPx + FLOATING_LAYER_GAP_DP.toPx()
         else inputBarBottomReserveDp.toPx()).toInt()
@@ -1782,6 +1786,7 @@ fun AIChatPanel(
                     } else 0f
                 },
                 isScrolling = listState.isScrollInProgress,
+                onBarTopInWindowPx = { inputBarTopInWindowPx = it },
                 forceOpenModelSheet = onboardingStep == OnboardingStep.SIMULATE_CHOOSE_MODEL,
                 forceExpanded = onboardingStep != null,
                 onSelectModelInOnboarding = onSelectModelInOnboarding,
@@ -1837,6 +1842,12 @@ fun AIChatPanel(
                     fastScrollLingering = false
                 }
             }
+            val windowHeightPx = LocalView.current.height
+            val barTopOffsetPx = if (inputBarTopInWindowPx > 0 && windowHeightPx > 0) {
+                (windowHeightPx - inputBarTopInWindowPx).coerceAtLeast(0)
+            } else {
+                floatingLayerHeightPx
+            }
             ScrollToBottomButton(
                 showScrollIcon = fastScrollLingering && isFarFromBottom,
                 onScrollClick = {
@@ -1846,7 +1857,7 @@ fun AIChatPanel(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Spacing.lg)
-                    .padding(bottom = with(LocalDensity.current) { (floatingLayerHeightPx + permissionOffsetPx + FLOATING_LAYER_GAP_DP.toPx()).toDp() })
+                    .padding(bottom = with(LocalDensity.current) { (barTopOffsetPx + permissionOffsetPx + FLOATING_LAYER_GAP_DP.toPx()).toDp() })
             )
 
             targetRewindMessageId?.let { targetId ->

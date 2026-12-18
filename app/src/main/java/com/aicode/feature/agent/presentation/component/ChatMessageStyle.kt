@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Spacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -134,7 +135,7 @@ internal fun ChatMetaText(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Mono),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -199,7 +200,7 @@ internal fun ChatCodeCard(
                 Text(
                     text = title.orEmpty(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = AppFonts.Mono
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -217,7 +218,7 @@ internal fun ChatCodeCard(
             ChatHairline()
             Text(
                 text = footer,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
             )
@@ -303,7 +304,7 @@ internal fun ChatCopyAction(
         )
         Text(
             text = if (copied) stringResource(R.string.chat_copied) else label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

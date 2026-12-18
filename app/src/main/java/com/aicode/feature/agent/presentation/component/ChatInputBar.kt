@@ -79,6 +79,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -88,6 +90,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -100,6 +103,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Brand
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
@@ -157,7 +161,7 @@ private val INPUT_FIELD_VERTICAL_PADDING = 10.dp
 /** Floating box geometry: inner inset, button slots and outer margins. */
 private val INPUT_BAR_INSET = 6.dp
 /** Idle (keyboard hidden) gap between the bar and the screen edge with gesture navigation. */
-private val INPUT_BAR_IDLE_GAP = 14.dp
+private val INPUT_BAR_IDLE_GAP = 20.dp
 private val INPUT_BAR_SLOT = 44.dp
 private val INPUT_BAR_TOGGLE_SLOT = 40.dp
 private val INPUT_BAR_MARGIN_COLLAPSED = 10.dp
@@ -213,6 +217,8 @@ internal fun ChatInputBar(
     forceCollapseDashboard: Boolean = false,
     /** 消息列表正在滚动时内容区淡出到 40%，停止滚动恢复；用于长列表阅读时降低底部干扰（同 git 页 tab 栏）。 */
     isScrolling: Boolean = false,
+    /** Reports the top edge of the visible input bar in window coordinates (px). */
+    onBarTopInWindowPx: (Int) -> Unit = {},
     forceOpenModelSheet: Boolean = false,
     forceExpanded: Boolean = false,
     onSelectModelInOnboarding: (() -> Unit)? = null,
@@ -244,7 +250,7 @@ internal fun ChatInputBar(
     val textMeasurer = rememberTextMeasurer()
     val inputDensity = LocalDensity.current
     var inputFieldWidthPx by remember { mutableStateOf(0) }
-    val inputTextStyle = MaterialTheme.typography.bodyLarge
+    val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = AppFonts.Sans)
     val inputOverflows = remember(value, inputFieldWidthPx, inputDensity, inputTextStyle) {
         val horizontalPaddingPx = with(inputDensity) { INPUT_FIELD_CONTENT_PADDING.toPx() }
         val contentWidthPx = inputFieldWidthPx - (horizontalPaddingPx * 2).toInt()
@@ -342,14 +348,16 @@ internal fun ChatInputBar(
                             ) {
                                 Text(
                                     "/${command.name}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = AppFonts.Mono,
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(Modifier.width(Spacing.sm))
                                 Text(
                                     command.description,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1,
@@ -359,7 +367,7 @@ internal fun ChatInputBar(
                                     Spacer(Modifier.width(Spacing.sm))
                                     Text(
                                         stringResource(R.string.settings_skills),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
@@ -436,17 +444,23 @@ internal fun ChatInputBar(
             val keyboardLift = ((imeInset - navInset) / 48.dp).coerceIn(0f, 1f)
             // tappableElement is non-zero only with 3-button navigation: keep the bar above the buttons there.
             val threeButtonNav = WindowInsets.tappableElement.getBottom(inputDensity) > 0
-            val idleDrop = if (!threeButtonNav) {
-                (navInset + INPUT_BAR_INSET - INPUT_BAR_IDLE_GAP).coerceAtLeast(0.dp)
-            } else 4.dp
-            val bottomGap = imeInset + INPUT_BAR_INSET - idleDrop * (1f - keyboardLift)
+            // Closed gap is measured from the screen edge directly so it still works when
+            // navigationBars reports 0 (full-screen gesture navigation).
+            val idleBottomGap = if (threeButtonNav) {
+                navInset + Spacing.xs
+            } else {
+                INPUT_BAR_IDLE_GAP
+            }
+            val openBottomGap = imeInset + INPUT_BAR_INSET
+            val bottomGap = idleBottomGap + (openBottomGap - idleBottomGap) * keyboardLift
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { barWidthPx = it.width }
                     .padding(horizontal = lerp(INPUT_BAR_MARGIN_COLLAPSED, INPUT_BAR_MARGIN_EXPANDED, expand))
-                    .padding(bottom = bottomGap),
+                    .padding(bottom = bottomGap)
+                    .onGloballyPositioned { onBarTopInWindowPx(it.positionInWindow().y.toInt()) },
                 shape = RoundedCornerShape(lerp(28.dp, Radius.xxl, expand)),
                 color = if (isChatDark()) Color(0xFF20201F) else chatChromeColor(),
                 border = BorderStroke(1.dp, if (isChatDark()) Color(0xFF313131) else chatFloatingBorderColor()),
@@ -509,7 +523,7 @@ internal fun ChatInputBar(
                                     if (inputFieldValue.text.isEmpty()) {
                                         Text(
                                             stringResource(if (isBusy) R.string.chat_queue_hint else R.string.chat_input_placeholder),
-                                            style = inputTextStyle,
+                                            style = inputTextStyle.copy(fontStyle = FontStyle.Italic),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -677,7 +691,7 @@ private fun FullScreenInputDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.chat_input_fullscreen_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = AppFonts.Serif),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f)
                     )
@@ -697,10 +711,12 @@ private fun FullScreenInputDialog(
                         .fillMaxWidth()
                         .weight(1f)
                         .focusRequester(focusRequester),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = AppFonts.Sans),
                     placeholder = {
                         Text(
                             placeholder,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontStyle = FontStyle.Italic
                         )
                     },
                     colors = TextFieldDefaults.colors(
@@ -916,9 +932,11 @@ internal fun ToolPermissionPanel(
                     ) {
                         Text(
                             text = request.title,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = AppFonts.Serif,
+                                fontWeight = FontWeight.SemiBold
+                            ),
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -929,7 +947,7 @@ internal fun ToolPermissionPanel(
                         ) {
                             Text(
                                 text = request.toolName,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Mono),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -939,7 +957,7 @@ internal fun ToolPermissionPanel(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.chat_perm_session_label, sessionTitle),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -986,7 +1004,7 @@ internal fun ToolPermissionPanel(
                                 Spacer(Modifier.width(Spacing.xs))
                                 Text(
                                     text = stringResource(R.string.chat_perm_review_note, request.reviewNote.orEmpty()),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -1012,7 +1030,7 @@ internal fun ToolPermissionPanel(
                             ) {
                                 Text(
                                     text = request.summary,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 if (request.details.isNotBlank()) {
@@ -1020,7 +1038,7 @@ internal fun ToolPermissionPanel(
                                     Text(
                                         text = request.details,
                                         style = MaterialTheme.typography.bodySmall.copy(
-                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                            fontFamily = AppFonts.MonoCode
                                         ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1038,7 +1056,7 @@ internal fun ToolPermissionPanel(
                     Spacer(Modifier.height(Spacing.xs))
                     Text(
                         text = rememberLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
@@ -1119,7 +1137,7 @@ private fun ErrorBubble(message: String) {
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
                     text = stringResource(R.string.chat_error_title),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = AppFonts.Interface),
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -1159,7 +1177,7 @@ private fun ErrorBubble(message: String) {
                         ) {
                             Text(
                                 text = message,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -1210,7 +1228,10 @@ internal fun PlanApprovalPanel(
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
                     text = stringResource(R.string.chat_plan_completed),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = AppFonts.Serif,
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -1237,7 +1258,7 @@ internal fun PlanApprovalPanel(
                             ) {
                                 Text(
                                     text = state.reason,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -1247,7 +1268,7 @@ internal fun PlanApprovalPanel(
                     Spacer(Modifier.height(Spacing.md))
                     Text(
                         text = stringResource(R.string.chat_plan_approval_hint),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(Spacing.sm))

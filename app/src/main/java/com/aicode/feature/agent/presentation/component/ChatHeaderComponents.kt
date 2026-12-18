@@ -45,7 +45,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.chatChromeColor
@@ -137,7 +139,7 @@ internal fun ChatHeader(
                 }
                 Text(
                     text = sessionTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = AppFonts.Serif),
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = titleColor,
                     maxLines = 1,
@@ -232,7 +234,7 @@ private fun ConnectionIndicator(
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Interface),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -246,7 +248,7 @@ private fun TokenStats(inputTokens: Int, outputTokens: Int) {
     val outStr = formatTokenCount(outputTokens.toLong())
     Text(
         text = "↑$inStr ↓$outStr",
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Mono),
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
@@ -304,13 +306,17 @@ internal fun WelcomeState(bottomReserve: Dp, modifier: Modifier = Modifier) {
         ) {
             Text(
                 text = stringResource(R.string.chat_placeholder),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = AppFonts.Display,
+                    fontSize = 30.sp,
+                    letterSpacing = 0.5.sp
+                ),
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(Modifier.height(Spacing.sm))
             Text(
                 text = stringResource(R.string.chat_input_hint),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

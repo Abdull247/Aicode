@@ -3,6 +3,7 @@ package com.aicode.feature.agent.presentation.component
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Radius
 import compose.icons.feathericons.Check
 import androidx.compose.animation.core.RepeatMode
@@ -115,7 +116,7 @@ fun ChatSessionRow(
         }
         Text(
             text = SessionUseCase.displayTitle(session.title),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontFamily = AppFonts.Sans),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

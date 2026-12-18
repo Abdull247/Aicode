@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.R
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Brand
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
@@ -356,7 +357,10 @@ internal fun AgentMessageItem(
                                         Text(
                                             text = message.content,
                                             color = chatUserBubbleTextColor(),
-                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                lineHeight = 20.sp,
+                                                fontFamily = AppFonts.Sans
+                                            ),
                                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
                                         )
                                     }
@@ -540,7 +544,7 @@ internal fun TurnCollapseHeader(
                 stringResource(R.string.chat_turn_completed, durationMs?.let { formatTaskDuration(it) } ?: "")
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = AppFonts.Interface),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -739,7 +743,7 @@ private fun CompactionFailureCard(message: AgentUIMessage) {
                     Text(
                         text = reason,
                         color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Mono)
                     )
                 }
             }

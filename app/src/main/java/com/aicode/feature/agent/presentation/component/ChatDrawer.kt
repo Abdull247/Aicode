@@ -93,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aicode.core.theme.AppFonts
 import com.aicode.core.theme.Radius
 import com.aicode.core.theme.Spacing
 import com.aicode.core.theme.semanticColors
@@ -268,7 +269,10 @@ fun ChatDrawerContent(
         // 顶部 Tab 切换
         Text(
             text = "AiCode",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontFamily = AppFonts.Display,
+                letterSpacing = 1.sp
+            ),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md)
@@ -310,7 +314,7 @@ fun ChatDrawerContent(
                     Spacer(Modifier.width(Spacing.xs))
                     Text(
                         text = stringResource(R.string.chat_sessions_selected_count, selectedSessionIds.size),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = AppFonts.Interface),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
@@ -589,7 +593,7 @@ private fun SessionListContent(
         ) {
             Text(
                 stringResource(R.string.chat_no_sessions_hint),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.md)
             )
@@ -758,7 +762,7 @@ private fun ChatSearchResults(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = stringResource(R.string.chat_search_no_result),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Sans),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.md)
                 )
@@ -795,7 +799,7 @@ private fun ChatSearchResultRow(
     ) {
         Text(
             text = hit.sessionTitle,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Interface),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -810,7 +814,7 @@ private fun ChatSearchResultRow(
                     fontWeight = FontWeight.SemiBold
                 )
             ),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = AppFonts.Sans),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -848,7 +852,7 @@ private fun SubAgentExpandToggle(
     ) {
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AppFonts.Numeric),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         ExpandableChevronIcon(
@@ -891,7 +895,7 @@ private fun SessionActionSheet(
         ) {
             Text(
                 text = SessionUseCase.displayTitle(session.title),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontFamily = AppFonts.Serif),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -971,7 +975,7 @@ private fun SheetActionRow(
             Spacer(Modifier.width(Spacing.lg))
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = AppFonts.Interface),
                 color = tint
             )
         }
@@ -1041,7 +1045,11 @@ private fun DrawerRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) {
         Icon(icon, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.width(Spacing.xl))
-        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp), color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontFamily = AppFonts.Interface),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -1080,7 +1088,7 @@ private fun ProjectHeader(
     ) {
         Text(
             text = currentName ?: stringResource(R.string.projects_title),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = AppFonts.Serif),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1153,6 +1161,7 @@ private fun ProjectHeader(
                                         Spacer(Modifier.width(Spacing.md))
                                         Text(
                                             ws.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AppFonts.Interface),
                                             color = tint,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,

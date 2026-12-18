@@ -62,7 +62,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
+import com.aicode.core.theme.AppFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -231,7 +231,7 @@ internal fun ToolMessageBody(
                     Spacer(Modifier.width(Spacing.xs))
                     // 路径段（可省略）+ 文件名段（永远完整，优先级最高）：等宽字，与代码卡头部一致
                     val monoLabel = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = AppFonts.Mono
                     )
                     val pathDir = filePath.substringBeforeLast('/')
                     if (pathDir.isNotEmpty()) {
@@ -265,7 +265,7 @@ internal fun ToolMessageBody(
                             text = argHint,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = AppFonts.Mono
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -794,7 +794,7 @@ internal fun ToolSection(label: String, content: String, live: Boolean = false) 
                     text = if (live) displayedContent else renderContent,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = AppFonts.Mono
                     )
                 )
             }
@@ -847,7 +847,7 @@ internal fun DiffView(diff: String, startLine: Int) {
     val visibleLines = if (collapsible && !expanded) lines.take(DIFF_COLLAPSE_THRESHOLD) else lines
 
     val mono = MaterialTheme.typography.bodySmall.copy(
-        fontFamily = FontFamily.Monospace
+        fontFamily = AppFonts.Mono
     )
     val removeCount = lines.count { it.startsWith("-") }
     val addCount = lines.count { it.startsWith("+") }
