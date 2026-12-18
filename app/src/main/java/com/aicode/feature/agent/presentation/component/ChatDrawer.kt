@@ -690,6 +690,7 @@ private fun SessionListContent(
                                         selectionMode = selectionMode,
                                         checked = sub.id in selectedSessionIds,
                                         onCheckedChange = { onToggleSelectSession(sub) },
+                                        compact = true,
                                         onClick = {
                                             if (selectionMode) {
                                                 onToggleSelectSession(sub)

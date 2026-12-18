@@ -60,7 +60,9 @@ fun ChatSessionRow(
     trailing: (@Composable () -> Unit)? = null,
     selectionMode: Boolean = false,
     checked: Boolean = false,
-    onCheckedChange: ((Boolean) -> Unit)? = null
+    onCheckedChange: ((Boolean) -> Unit)? = null,
+    /** 子代理会话用紧凑样式：字号与行高都比主会话小一档。 */
+    compact: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -74,8 +76,8 @@ fun ChatSessionRow(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .heightIn(min = 48.dp)
-            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+            .heightIn(min = if (compact) 40.dp else 48.dp)
+            .padding(horizontal = Spacing.md, vertical = if (compact) Spacing.sm else Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selectionMode) {
@@ -116,7 +118,10 @@ fun ChatSessionRow(
         }
         Text(
             text = SessionUseCase.displayTitle(session.title),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontFamily = AppFonts.Sans),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = if (compact) 15.sp else 17.sp,
+                fontFamily = AppFonts.Sans
+            ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

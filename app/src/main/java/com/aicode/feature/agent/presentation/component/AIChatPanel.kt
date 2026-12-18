@@ -1798,17 +1798,25 @@ fun AIChatPanel(
             )
             } // 悬浮层结束
 
-            // 悬浮授权弹窗：独立于底栏排版流，悬浮于输入框上方，避免撑大底栏高度导致消息列表被顶上去。
+            // 输入框实际顶边距屏幕底部的距离：悬浮层还包含 110dp 渐隐蒙版，
+            // 直接拿悬浮层总高度会让授权弹窗/快捷按钮挂在展开态的高度上。这里统一用输入框顶边的窗口坐标。
+            val windowHeightPx = LocalView.current.height
+            val barTopOffsetPx = if (inputBarTopInWindowPx > 0 && windowHeightPx > 0) {
+                (windowHeightPx - inputBarTopInWindowPx).coerceAtLeast(0)
+            } else {
+                floatingLayerHeightPx
+            }
+
+            // 悬浮授权弹窗：独立于底栏排版流，紧贴当前输入框顶边上方（收起/展开都跟随），
+            // 避免撑大底栏高度导致消息列表被顶上去。
             // 用户上下滑动消息列表时跟随透明弱化，不遮挡阅读视线。
             val permissionForPanel = rememberLastNonNull(pendingPermission)
-            var permissionPanelHeightPx by remember { mutableStateOf(0) }
             AnimatedVisibility(
                 visible = pendingPermission != null,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(bottom = with(LocalDensity.current) { floatingLayerHeightPx.toDp() } + Spacing.xs)
-                    .onGloballyPositioned { permissionPanelHeightPx = if (pendingPermission != null) it.size.height else 0 },
+                    .padding(bottom = with(LocalDensity.current) { barTopOffsetPx.toDp() } + Spacing.xs),
                 enter = fadeIn(tween(220)) +
                         slideInVertically(tween(220)) { it / 3 } +
                         scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
@@ -1827,13 +1835,8 @@ fun AIChatPanel(
                 }
             }
 
-            // 滚动到底部按钮：悬浮在输入框右上角上方（避让底栏及可能悬浮的授权弹窗），离底超过半屏时
-            // 显示，不看滚动方向——往上翻历史后停住恰恰是最需要一键回底的时刻；滚动时跟随输入框淡出。
-            val permissionOffsetPx = with(LocalDensity.current) {
-                if (pendingPermission != null) permissionPanelHeightPx + Spacing.xs.toPx() else 0f
-            }
             // 快速滚动按钮常驻：空闲时显示文件图标；用户滚动（且离底较远）时平滑切换为「回底」箭头，
-            // 停止滚动后保留片刻再变回文件图标。
+            // 停止滚动后保留片刻再变回文件图标。授权弹窗出现时立即隐藏，避免遮挡授权面板。
             var fastScrollLingering by remember { mutableStateOf(false) }
             LaunchedEffect(listState.isScrollInProgress) {
                 if (listState.isScrollInProgress) {
@@ -1843,24 +1846,20 @@ fun AIChatPanel(
                     fastScrollLingering = false
                 }
             }
-            val windowHeightPx = LocalView.current.height
-            val barTopOffsetPx = if (inputBarTopInWindowPx > 0 && windowHeightPx > 0) {
-                (windowHeightPx - inputBarTopInWindowPx).coerceAtLeast(0)
-            } else {
-                floatingLayerHeightPx
+            if (pendingPermission == null) {
+                ScrollToBottomButton(
+                    showScrollIcon = fastScrollLingering && isFarFromBottom,
+                    onFilesClick = onOpenFiles,
+                    onScrollClick = {
+                        followBottom = true
+                        scope.launch { snapToBottom() }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = Spacing.lg)
+                        .padding(bottom = with(LocalDensity.current) { (barTopOffsetPx + FLOATING_LAYER_GAP_DP.toPx()).toDp() })
+                )
             }
-            ScrollToBottomButton(
-                showScrollIcon = fastScrollLingering && isFarFromBottom,
-                onFilesClick = onOpenFiles,
-                onScrollClick = {
-                    followBottom = true
-                    scope.launch { snapToBottom() }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = Spacing.lg)
-                    .padding(bottom = with(LocalDensity.current) { (barTopOffsetPx + permissionOffsetPx + FLOATING_LAYER_GAP_DP.toPx()).toDp() })
-            )
 
             targetRewindMessageId?.let { targetId ->
                 val targetMsg = messages.find { it.id == targetId }

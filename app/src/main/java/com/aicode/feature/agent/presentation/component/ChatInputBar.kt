@@ -444,12 +444,13 @@ internal fun ChatInputBar(
             val keyboardLift = ((imeInset - navInset) / 48.dp).coerceIn(0f, 1f)
             // tappableElement is non-zero only with 3-button navigation: keep the bar above the buttons there.
             val threeButtonNav = WindowInsets.tappableElement.getBottom(inputDensity) > 0
-            // Closed gap is measured from the screen edge directly so it still works when
-            // navigationBars reports 0 (full-screen gesture navigation).
+            // 手势导航时 navigationBars 也会报告底部手势条高度（通常 20~24dp）。
+            // 之前只从屏幕底边算 28dp，扣掉手势条后输入框实际只高出几 dp，看起来仍贴着底。
+            // 改为在安全区（导航栏）高度之上再加固定间距；navigationBars 为 0 时退化为距屏幕底边 28dp。
             val idleBottomGap = if (threeButtonNav) {
-                navInset + Spacing.xs
+                navInset + Spacing.sm
             } else {
-                INPUT_BAR_IDLE_GAP
+                navInset + INPUT_BAR_IDLE_GAP
             }
             val openBottomGap = imeInset + INPUT_BAR_INSET
             val bottomGap = idleBottomGap + (openBottomGap - idleBottomGap) * keyboardLift
